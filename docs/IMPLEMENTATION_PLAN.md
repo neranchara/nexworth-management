@@ -289,6 +289,18 @@
 - **Status:** [COMPLETED] ✅
 - **Priority:** Critical
 
+### 🐛 [STORY] NEX-BUG-19: Credit card payment (`LIABILITY_PAYMENT`) and balance adjustment (`BALANCE_ADJUSTMENT`) fail with 500 Internal Server Error on production
+- **Status:** [COMPLETED] ✅ (pending production deploy to take effect)
+- **Evidence:** Recording a transfer into a `LIABILITY` account (`ชำระหนี้`, `กสิกร Cashflow` → `💳 บัตรเครดิต UOB`, `10,000`) fails with `POST /api/v1/transactions` → `500 Internal Server Error`.
+- **Root cause:**
+  1. `NEX-FEAT-09` (`LIABILITY_PAYMENT`) and `NEX-FEAT-12` (`BALANCE_ADJUSTMENT`) added those values to `enum TransactionBehavior` in `schema.prisma` and ran `prisma db push` on **staging only** — neither `ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS` line was mirrored into `runSchemaMigrations()` in `apps/api/src/server.ts`, which production relies on at boot (same gap as `NEX-BUG-17`).
+  2. `getSystemCategory()` in `apps/api/src/controllers/transaction.controller.ts` only looks up an existing `TransactionType` by `behavior` and never auto-creates one when missing (unlike `loan.controller.ts`'s `getCategory()`). On production, where the one-off backfill scripts were never run (and still used `lib/prisma.ts`, ignoring `DATABASE_URL` overrides per `NEX-BUG-18`), `getSystemCategory()` returns `null`, causing `createTransactionHandler` (`LIABILITY_PAYMENT`) and `postBalanceAdjustmentAndGetRecord` (`BALANCE_ADJUSTMENT`) to throw `500 Internal Server Error`.
+- **Sub-Tasks:**
+  - [x] `apps/api/src/server.ts`: add `ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS 'LIABILITY_PAYMENT'` and `'BALANCE_ADJUSTMENT'` to `runSchemaMigrations()`.
+  - [x] `apps/api/src/controllers/transaction.controller.ts`: update `getSystemCategory()` to auto-create the missing org-scoped `TransactionType` (using `BEHAVIOR_METADATA` + canonical names with collision guard) before creating the system category, avoiding `null` crashes and cross-org type sharing.
+  - [x] Add unit tests covering `getSystemCategory()` auto-heal (missing type + category for `LIABILITY_PAYMENT` / `BALANCE_ADJUSTMENT`, name collision, existing type/category reuse) and verify against staging/test suite + `tsc --noEmit`.
+  - [ ] **[NEEDS VERIFY]** after deploy: record credit card payment (`กสิกร Cashflow` → `💳 บัตรเครดิต UOB`) on production and confirm `201 Created` + accurate balance update.
+
 ### 🐛 [STORY] NEX-BUG-18: One-off scripts silently ignore `DATABASE_URL` shell overrides
 - **Status:** [COMPLETED] ✅
 - **Evidence:** A diagnostic script run with `$env:DATABASE_URL="<production neon URL>" npx tsx src/scripts/...` produced output identical to a local staging run. Added a connection self-check and confirmed it: connects to local `stg_nexworth_db` regardless of the shell's `DATABASE_URL`.
