@@ -84,6 +84,7 @@
     },
     "table": {
       "date": "วันที่",
+      "recordedAt": "เวลาบันทึก",
       "description": "รายละเอียด",
       "category": "หมวดหมู่",
       "account": "บัญชี",
@@ -109,6 +110,7 @@
       "notePlaceholder": "ใช้ทำอะไร?",
       "date": "วันที่",
       "save": "บันทึกรายการ",
+      "saveAndContinue": "บันทึกและเพิ่มต่อ",
       "update": "อัปเดตรายการ"
     },
     "confirm": {

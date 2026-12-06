@@ -84,6 +84,7 @@
     },
     "table": {
       "date": "Date",
+      "recordedAt": "Recorded At",
       "description": "Description",
       "category": "Category",
       "account": "Account",
@@ -109,6 +110,7 @@
       "notePlaceholder": "What was this for?",
       "date": "Date",
       "save": "Save Transaction",
+      "saveAndContinue": "Save & Add Another",
       "update": "Update Transaction"
     },
     "confirm": {
