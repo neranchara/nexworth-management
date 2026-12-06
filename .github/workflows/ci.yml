@@ -82,6 +82,7 @@ jobs:
           npx vitest run
           src/tests/loan.integration.test.ts
           src/tests/transaction.integration.test.ts
+          src/tests/master-data.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts
 
@@ -115,6 +116,7 @@ jobs:
           src/tests/TransactionsFilteredSummary.test.tsx
           src/tests/TransactionsConcurrencyAndEdit.test.tsx
           src/tests/TransactionsUX.test.tsx
+          src/tests/MasterDataManagement.test.tsx
           src/tests/MobileBottomNav.test.tsx
           src/tests/CashflowHealthWidget.test.tsx
           src/tests/SecurityTransparency.test.tsx

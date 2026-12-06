@@ -3,7 +3,8 @@ import {
   listTypesHandler, 
   createTypeHandler, 
   updateTypeHandler, 
-  deleteTypeHandler 
+  deleteTypeHandler,
+  reassignTypeHandler
 } from '../controllers/type.controller.js';
 
 export default async function typeRoutes(server: FastifyInstance) {
@@ -19,4 +20,5 @@ export default async function typeRoutes(server: FastifyInstance) {
   server.post('/types', createTypeHandler);
   server.put('/types/:id', updateTypeHandler);
   server.delete('/types/:id', deleteTypeHandler);
+  server.post('/types/:id/reassign', reassignTypeHandler);
 }

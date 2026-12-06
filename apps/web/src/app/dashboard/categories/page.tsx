@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import api from '@/lib/api';
 
-import { Edit2, Trash2, Tag, ArrowUpCircle, ArrowDownCircle, MoreHorizontal, AlertCircle, CheckCircle, LayoutGrid, List } from 'lucide-react';
+import { Edit2, Trash2, Tag, ArrowUpCircle, ArrowDownCircle, MoreHorizontal, AlertCircle, CheckCircle, LayoutGrid, List, ArrowRightLeft, Loader2 } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { TransactionCategory, TransactionType } from '@/types/models';
 import GlassCard from '@/components/ui/GlassCard';
@@ -27,6 +27,11 @@ export default function CategoriesManagementPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentCategoryId, setCurrentCategoryId] = useState<string | null>(null);
+
+  // Reassign modal state
+  const [reassignSource, setReassignSource] = useState<TransactionCategory | null>(null);
+  const [reassignTargetId, setReassignTargetId] = useState('');
+  const [isReassigning, setIsReassigning] = useState(false);
   
   // Form fields
   const [formData, setFormData] = useState({
@@ -47,7 +52,8 @@ export default function CategoriesManagementPage() {
       setTypes(typesList);
       
       if (typesList.length > 0 && !formData.typeId) {
-        setFormData(prev => ({ ...prev, typeId: typesList[0].id }));
+        const defaultActiveType = typesList.find((ty: TransactionType) => ty.isActive) || typesList[0];
+        setFormData(prev => ({ ...prev, typeId: defaultActiveType.id }));
       }
     } catch {
       console.error('Failed to load categories or types');
@@ -67,9 +73,10 @@ export default function CategoriesManagementPage() {
   };
 
   const resetForm = () => {
+    const defaultActiveType = types.find(ty => ty.isActive) || types[0];
     setFormData({
       name: '',
-      typeId: types.length > 0 ? types[0].id : '',
+      typeId: defaultActiveType ? defaultActiveType.id : '',
       isActive: true
     });
     setIsEditing(false);
@@ -90,6 +97,29 @@ export default function CategoriesManagementPage() {
     setIsEditing(true);
     setCurrentCategoryId(c.id);
     setIsModalOpen(true);
+  };
+
+  const openReassignModal = (cat: TransactionCategory) => {
+    setReassignSource(cat);
+    setReassignTargetId('');
+  };
+
+  const handleReassignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reassignSource || !reassignTargetId || isReassigning) return;
+    setIsReassigning(true);
+    try {
+      const res = await api.post(`/categories/${reassignSource.id}/reassign`, { targetCategoryId: reassignTargetId });
+      showAlert(t('reassign.success', { count: res.data?.movedCount ?? 0 }), 'success');
+      setReassignSource(null);
+      setReassignTargetId('');
+      fetchInitialData();
+    } catch (err: unknown) {
+      const errorResponse = err as { response?: { data?: { error?: string } } };
+      showAlert(errorResponse.response?.data?.error || t('reassign.failed'), 'error');
+    } finally {
+      setIsReassigning(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -150,6 +180,10 @@ export default function CategoriesManagementPage() {
         case 'isActive':
           aValue = a.isActive ? 1 : 0;
           bValue = b.isActive ? 1 : 0;
+          break;
+        case 'txCount':
+          aValue = a._count?.transactions ?? 0;
+          bValue = b._count?.transactions ?? 0;
           break;
         default:
           return 0;
@@ -225,6 +259,9 @@ export default function CategoriesManagementPage() {
                 <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px] cursor-pointer" onClick={() => handleSort('type')}>
                   <div className="flex items-center">{t('table.type')} <SortIcon column="type" /></div>
                 </th>
+                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px] cursor-pointer text-right" onClick={() => handleSort('txCount')}>
+                  <div className="flex items-center justify-end">{t('table.count')} <SortIcon column="txCount" /></div>
+                </th>
                 <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px] cursor-pointer" onClick={() => handleSort('isActive')}>
                   <div className="flex items-center">{t('table.status')} <SortIcon column="isActive" /></div>
                 </th>
@@ -234,7 +271,7 @@ export default function CategoriesManagementPage() {
             <tbody>
               {sortedCategories.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs font-bold text-slate-400">{t('empty')}</td>
+                  <td colSpan={5} className="py-8 text-center text-xs font-bold text-slate-400">{t('empty')}</td>
                 </tr>
               ) : sortedCategories.map((cat) => (
                 <tr key={cat.id} className="bg-white/[0.02] hover:bg-white/[0.06] transition-all group">
@@ -255,6 +292,14 @@ export default function CategoriesManagementPage() {
                        {cat.type?.name || 'Unset'}
                      </span>
                   </td>
+                  <td className="px-6 py-3 text-right">
+                    <span
+                      data-testid={`categories-item-count-tx-${cat.id}`}
+                      className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-bold text-white tabular-nums"
+                    >
+                      {cat._count?.transactions ?? 0}
+                    </span>
+                  </td>
                   <td className="px-6 py-3">
                     <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
                       cat.isActive ? 'bg-emerald/10 text-emerald' : 'bg-rose-500/10 text-rose-400'
@@ -265,7 +310,19 @@ export default function CategoriesManagementPage() {
                   <td className="px-6 py-3 text-right rounded-r-xl">
                     <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
                       {hasPermission('categories', 'canUpdate') && (
+                        <button
+                          type="button"
+                          onClick={() => openReassignModal(cat)}
+                          data-testid={`categories-list-btn-reassign-${cat.id}`}
+                          title={t('reassign.title')}
+                          className="text-slate-400 hover:text-emerald"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {hasPermission('categories', 'canUpdate') && (
                         <button 
+                          type="button"
                           onClick={() => openEditModal(cat)} 
                           data-testid={`categories-list-btn-edit-${cat.name}`}
                           className="text-slate-400 hover:text-blue-400"
@@ -275,6 +332,7 @@ export default function CategoriesManagementPage() {
                       )}
                       {hasPermission('categories', 'canDelete') && (
                         <button 
+                          type="button"
                           onClick={() => handleDelete(cat.id)} 
                           data-testid={`categories-list-btn-delete-${cat.name}`}
                           className="text-slate-400 hover:text-rose-500"
@@ -316,9 +374,11 @@ export default function CategoriesManagementPage() {
                 className="w-full bg-navy/80 border border-white/5 rounded-lg py-2 px-3 text-xs text-slate-300 outline-none focus:border-white/20 transition-all"
               >
                 <option value="" disabled>{t('form.selectType')}</option>
-                {types.map(t => (
-                  <option key={t.id} value={t.id} className="bg-[#001229]">{t.name} ({t.behavior})</option>
-                ))}
+                {types
+                  .filter(ty => ty.isActive || ty.id === formData.typeId)
+                  .map(ty => (
+                    <option key={ty.id} value={ty.id} className="bg-[#001229]">{ty.name} ({ty.behavior})</option>
+                  ))}
               </select>
            </div>
 
@@ -329,6 +389,7 @@ export default function CategoriesManagementPage() {
               </label>
               <button 
                 type="button"
+                data-testid="categories-form-btn-toggle-active"
                 onClick={() => setFormData({...formData, isActive: !formData.isActive})}
                 className={`relative inline-flex h-5 w-9 items-center rounded-full transition-all ${formData.isActive ? 'bg-emerald' : 'bg-white/10'}`}
               >
@@ -341,6 +402,67 @@ export default function CategoriesManagementPage() {
               <button type="submit" data-testid="categories-form-btn-save" className="py-2 bg-emerald text-navy text-xs font-black uppercase tracking-widest rounded-lg hover:shadow-[0_0_20px_rgba(80,200,120,0.3)] transition-all active:scale-95 flex-1">{t('form.save')}</button>
            </div>
         </form>
+      </GlassModal>
+
+      {/* Modal for Reassign Category */}
+      <GlassModal
+        isOpen={!!reassignSource}
+        onClose={() => setReassignSource(null)}
+        title={t('reassign.title')}
+      >
+        {reassignSource && (
+          <form onSubmit={handleReassignSubmit} className="space-y-4">
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {t('reassign.description', {
+                name: reassignSource.name,
+                count: reassignSource._count?.transactions ?? 0,
+              })}
+            </p>
+            <div>
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                {t('reassign.targetLabel')}
+              </label>
+              <select
+                required
+                value={reassignTargetId}
+                onChange={(e) => setReassignTargetId(e.target.value)}
+                data-testid="categories-reassign-sel-target"
+                className="w-full bg-navy/80 border border-white/10 rounded-lg py-2.5 px-3 text-xs text-white outline-none focus:border-emerald/50"
+              >
+                <option value="">{t('reassign.selectTarget')}</option>
+                {categories
+                  .filter(c => c.id !== reassignSource.id)
+                  .map(c => (
+                    <option key={c.id} value={c.id} className="bg-[#001229]">
+                      {c.name} ({c.type?.name || c.type?.behavior || ''})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-300 leading-relaxed">
+              {t('reassign.warning')}
+            </div>
+            <div className="pt-3 border-t border-white/5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setReassignSource(null)}
+                data-testid="categories-reassign-btn-cancel"
+                className="py-2 bg-white/5 border border-white/5 text-slate-300 hover:bg-white/10 text-xs font-bold rounded-lg flex-1"
+              >
+                {t('form.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={!reassignTargetId || isReassigning}
+                data-testid="categories-reassign-btn-confirm"
+                className="py-2 bg-emerald text-navy text-xs font-black uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:cursor-not-allowed flex-1 flex items-center justify-center gap-2"
+              >
+                {isReassigning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isReassigning ? t('reassign.processing') : t('reassign.submit')}
+              </button>
+            </div>
+          </form>
+        )}
       </GlassModal>
     </div>
   );

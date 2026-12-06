@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../lib/prisma';
 import { z } from 'zod';
+import { adjustAccountBalance } from './transaction.controller.js';
 
 const accountSchema = z.object({
   name: z.string().min(1, 'Account name is required'),
@@ -14,6 +15,10 @@ const accountSchema = z.object({
   targetAmount: z.number().optional().nullable(),
 });
 
+const reassignAccountSchema = z.object({
+  targetAccountId: z.string().uuid(),
+});
+
 export const listAccountsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
   try {
     const user = request.user as { sub: string, role: string, organizationId: string };
@@ -25,7 +30,8 @@ export const listAccountsHandler = async (request: FastifyRequest, reply: Fastif
       where: whereClause,
       include: {
         bank: true,
-        user: { select: { firstName: true, lastName: true, email: true } }
+        user: { select: { firstName: true, lastName: true, email: true } },
+        _count: { select: { transactions: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -65,7 +71,7 @@ export const createAccountHandler = async (request: FastifyRequest, reply: Fasti
         tag: body.tag,
         targetAmount: body.targetAmount,
       },
-      include: { bank: true }
+      include: { bank: true, _count: { select: { transactions: true } } }
     });
 
     return reply.status(201).send({ message: 'Account created', account: newAccount });
@@ -112,7 +118,7 @@ export const updateAccountHandler = async (request: FastifyRequest<{ Params: { i
         tag: body.tag,
         targetAmount: body.targetAmount,
       },
-      include: { bank: true }
+      include: { bank: true, _count: { select: { transactions: true } } }
     });
 
     return reply.send({ message: 'Account updated', account: updatedAccount });
@@ -144,5 +150,101 @@ export const deleteAccountHandler = async (request: FastifyRequest<{ Params: { i
       error: 'Internal Server Error',
       message: error instanceof Error ? error.message : 'Unknown error'
     });
+  }
+};
+
+export const reassignAccountHandler = async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+  try {
+    const id = request.params.id;
+    const { targetAccountId } = reassignAccountSchema.parse(request.body);
+    const user = request.user as { sub: string, role: string, organizationId: string };
+
+    if (id === targetAccountId) {
+      return reply.status(400).send({ error: 'Source and target accounts must be different' });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const [sourceAcc, targetAcc] = await Promise.all([
+        tx.account.findUnique({ where: { id } }),
+        tx.account.findUnique({ where: { id: targetAccountId } }),
+      ]);
+
+      if (!sourceAcc) return { errorStatus: 404 as const, error: 'Source account not found' };
+      if (!targetAcc) return { errorStatus: 404 as const, error: 'Target account not found' };
+      if (sourceAcc.organizationId !== user.organizationId || targetAcc.organizationId !== user.organizationId) {
+        return { errorStatus: 403 as const, error: 'Forbidden: Access to other organization denied' };
+      }
+
+      // Guard: prevent self-transfer loop when a transfer links sourceAcc <-> targetAcc directly
+      const selfLoopCount = await tx.transaction.count({
+        where: {
+          accountId: id,
+          organizationId: user.organizationId,
+          OR: [
+            { linkedTransaction: { accountId: targetAccountId } },
+            { linkedFrom: { some: { accountId: targetAccountId } } },
+          ],
+        },
+      });
+      if (selfLoopCount > 0) {
+        return {
+          errorStatus: 400 as const,
+          error: `Cannot reassign: ${selfLoopCount} transfer transaction(s) link directly between these two accounts. Edit or delete those transfers first.`,
+        };
+      }
+
+      const sourceTxs = await tx.transaction.findMany({
+        where: { accountId: id, organizationId: user.organizationId },
+      });
+
+      for (const t of sourceTxs) {
+        await adjustAccountBalance(sourceAcc.id, t.amount, t.typeId, t.direction, true, tx);
+        await adjustAccountBalance(targetAcc.id, t.amount, t.typeId, t.direction, false, tx);
+      }
+
+      const targetIsLiability = targetAcc.type === 'LIABILITY';
+      const targetRecord = targetIsLiability
+        ? await tx.liability.findUnique({ where: { accountId: targetAccountId } })
+        : await tx.asset.findUnique({ where: { accountId: targetAccountId } });
+
+      const assetId = targetIsLiability ? null : (targetRecord?.id ?? null);
+      const liabilityId = targetIsLiability ? (targetRecord?.id ?? null) : null;
+
+      if (sourceTxs.length > 0) {
+        await tx.transaction.updateMany({
+          where: { accountId: id, organizationId: user.organizationId },
+          data: { accountId: targetAccountId, assetId, liabilityId },
+        });
+      }
+
+      const [loanResult, recordResult] = await Promise.all([
+        tx.loan.updateMany({
+          where: { accountId: id, organizationId: user.organizationId },
+          data: { accountId: targetAccountId, assetId, liabilityId },
+        }),
+        tx.financialRecord.updateMany({
+          where: { accountId: id, organizationId: user.organizationId },
+          data: { accountId: targetAccountId },
+        }),
+      ]);
+
+      return {
+        movedTransactions: sourceTxs.length,
+        movedLoans: loanResult.count,
+        movedFinancialRecords: recordResult.count,
+        sourceAccountId: id,
+        targetAccountId,
+      };
+    });
+
+    if ('errorStatus' in result && result.errorStatus) {
+      return reply.status(result.errorStatus).send({ error: result.error });
+    }
+
+    return reply.send({ message: 'Account transactions reassigned', ...result });
+  } catch (error) {
+    if (error instanceof z.ZodError) return reply.status(400).send({ error: error.format() });
+    request.log.error({ id: request.params.id, error }, 'Reassign Account Error');
+    return reply.status(500).send({ error: 'Internal Server Error' });
   }
 };

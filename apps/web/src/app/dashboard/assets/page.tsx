@@ -612,7 +612,9 @@ export default function AssetsPage() {
                     className="w-full bg-navy/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-blue-400 appearance-none"
                   >
                     <option value="">{t('form.noInstitution')}</option>
-                    {banks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    {banks
+                      .filter(b => (b.isActive ?? true) || b.id === formData.bankId)
+                      .map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </div>
               </div>

@@ -216,6 +216,9 @@ const runSchemaMigrations = async () => {
   await run(`CREATE UNIQUE INDEX IF NOT EXISTS "FeatureFlag_name_key" ON "FeatureFlag"("name")`);
   await run(`CREATE INDEX IF NOT EXISTS "FeatureFlag_name_idx" ON "FeatureFlag"("name")`);
 
+  // NEX-100: Active/Inactive support for Bank master data
+  await run(`ALTER TABLE "Bank" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`);
+
   console.log('[boot] Schema migrations applied');
 };
 

@@ -19,6 +19,8 @@ import {
   List,
   EyeOff,
   Eye,
+  ArrowRightLeft,
+  Loader2,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -53,6 +55,11 @@ export default function AccountsManagementPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentAccountId, setCurrentAccountId] = useState<string | null>(null);
+
+  // Reassign modal state
+  const [reassignSource, setReassignSource] = useState<Account | null>(null);
+  const [reassignTargetId, setReassignTargetId] = useState('');
+  const [isReassigning, setIsReassigning] = useState(false);
   
   // Form fields
   const [formData, setFormData] = useState<{
@@ -95,7 +102,8 @@ export default function AccountsManagementPage() {
       }
 
       if (banksRes.data.banks?.length > 0 && formData.bankId === '') {
-        setFormData(prev => ({ ...prev, bankId: banksRes.data.banks[0].id }));
+        const defaultActiveBank = banksRes.data.banks.find((b: Bank) => b.isActive ?? true) || banksRes.data.banks[0];
+        setFormData(prev => ({ ...prev, bankId: defaultActiveBank.id }));
       }
     } catch {
       setError('Failed to load accounts or banks');
@@ -116,11 +124,12 @@ export default function AccountsManagementPage() {
   };
 
   const resetForm = () => {
+    const defaultActiveBank = banks.find(b => b.isActive ?? true) || banks[0];
     setFormData({
       name: '',
       accountNumber: '',
       type: 'BANK',
-      bankId: banks.length > 0 ? banks[0].id : '',
+      bankId: defaultActiveBank ? defaultActiveBank.id : '',
       isActive: true,
       isPersonal: true,
       tag: '',
@@ -149,6 +158,29 @@ export default function AccountsManagementPage() {
     setIsEditing(true);
     setCurrentAccountId(a?.id || null);
     setIsModalOpen(true);
+  };
+
+  const openReassignModal = (acc: Account) => {
+    setReassignSource(acc);
+    setReassignTargetId('');
+  };
+
+  const handleReassignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reassignSource || !reassignTargetId || isReassigning) return;
+    setIsReassigning(true);
+    try {
+      const res = await api.post(`/accounts/${reassignSource.id}/reassign`, { targetAccountId: reassignTargetId });
+      showAlert(t('reassign.success', { count: res.data?.movedTransactions ?? 0 }), 'success');
+      setReassignSource(null);
+      setReassignTargetId('');
+      fetchAccountsAndBanks();
+    } catch (err: unknown) {
+      const errorResponse = err as { response?: { data?: { error?: string } } };
+      showAlert(errorResponse.response?.data?.error || t('reassign.failed'), 'error');
+    } finally {
+      setIsReassigning(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -245,6 +277,10 @@ export default function AccountsManagementPage() {
         case 'isActive':
           aValue = a.isActive ? 1 : 0;
           bValue = b.isActive ? 1 : 0;
+          break;
+        case 'txCount':
+          aValue = a._count?.transactions ?? 0;
+          bValue = b._count?.transactions ?? 0;
           break;
         default:
           return 0;
@@ -380,22 +416,51 @@ export default function AccountsManagementPage() {
                 </div>
                 <div className="flex gap-0.5 shrink-0">
                   {hasPermission('accounts', 'canUpdate') && (
-                    <button onClick={() => openEditModal(account)} className="p-1 text-slate hover:text-white transition-colors" title="Edit">
-                      <Edit2 className="w-5 h-5" />
+                    <button
+                      type="button"
+                      onClick={() => openReassignModal(account)}
+                      data-testid={`accounts-list-btn-reassign-${account.id}`}
+                      className="p-1 text-slate hover:text-emerald transition-colors"
+                      title={t('reassign.title')}
+                    >
+                      <ArrowRightLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                  {hasPermission('accounts', 'canUpdate') && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(account)}
+                      data-testid={`accounts-list-btn-edit-${account.id}`}
+                      className="p-1 text-slate hover:text-white transition-colors"
+                      title="Edit"
+                    >
+                      <Edit2 className="w-4 h-4" />
                     </button>
                   )}
                   {hasPermission('accounts', 'canDelete') && (
-                    <button onClick={() => handleDelete(account.id)} className="p-1 text-slate hover:text-rose transition-colors" title="Delete">
-                      <Trash2 className="w-5 h-5" />
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(account.id)}
+                      data-testid={`accounts-list-btn-delete-${account.id}`}
+                      className="p-1 text-slate hover:text-rose transition-colors"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   )}
                 </div>
               </div>
-              {/* Row 2: Status + Bank */}
+              {/* Row 2: Status + Item Count + Bank */}
               <div className="flex items-center justify-between pt-2 border-t border-white/5">
                 <div className="flex items-center gap-1 text-[8px] font-black text-slate uppercase tracking-widest">
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${account.isActive ? 'bg-emerald animate-pulse' : 'bg-slate-700'}`} />
                   <span className="truncate max-w-[80px]">{accountTypes.find(t => t.value === account.type)?.label || account.type}</span>
+                  <span
+                    data-testid={`accounts-item-count-tx-${account.id}`}
+                    className="ml-1 px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300 text-[8px] font-bold normal-case"
+                  >
+                    {t('itemsUnit', { count: account._count?.transactions ?? 0 })}
+                  </span>
                   {account.tag && (
                     <span className="ml-1.5 px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[7px] font-bold uppercase tracking-tight">
                       #{account.tag}
@@ -424,6 +489,7 @@ export default function AccountsManagementPage() {
                   { key: 'accountNumber', label: t('table.number') },
                   { key: 'type', label: t('table.type') },
                   { key: 'bank', label: t('table.bank') },
+                  { key: 'txCount', label: t('table.count') },
                   { key: 'isPersonal', label: t('personal') },
                   { key: 'isActive', label: t('table.status') },
                 ].map(col => (
@@ -472,6 +538,14 @@ export default function AccountsManagementPage() {
                       : <span className="text-slate">—</span>}
                   </td>
                   <td className="px-4 py-3">
+                    <span
+                      data-testid={`accounts-item-count-tx-${account.id}`}
+                      className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-bold text-white tabular-nums"
+                    >
+                      {account._count?.transactions ?? 0}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
                     {account.isPersonal ? (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[8px] font-bold uppercase tracking-tight">
                         <User className="w-2.5 h-2.5" /> {t('personal')}
@@ -491,12 +565,33 @@ export default function AccountsManagementPage() {
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
                       {hasPermission('accounts', 'canUpdate') && (
-                        <button onClick={() => openEditModal(account)} className="p-1.5 text-slate hover:text-white transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => openReassignModal(account)}
+                          data-testid={`accounts-list-btn-reassign-${account.id}`}
+                          title={t('reassign.title')}
+                          className="p-1.5 text-slate hover:text-emerald transition-colors"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {hasPermission('accounts', 'canUpdate') && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(account)}
+                          data-testid={`accounts-list-btn-edit-${account.id}`}
+                          className="p-1.5 text-slate hover:text-white transition-colors"
+                        >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                       {hasPermission('accounts', 'canDelete') && (
-                        <button onClick={() => handleDelete(account.id)} className="p-1.5 text-slate hover:text-rose transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(account.id)}
+                          data-testid={`accounts-list-btn-delete-${account.id}`}
+                          className="p-1.5 text-slate hover:text-rose transition-colors"
+                        >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
@@ -574,9 +669,11 @@ export default function AccountsManagementPage() {
                         className="w-full bg-white/5 border border-white/5 rounded-xl px-4 py-3 text-white font-bold text-xs outline-none focus:border-emerald/50 appearance-none transition-all"
                       >
                         <option className="bg-navy" value="">{t('form.noInstitution')}</option>
-                        {banks && banks.map(b => (
-                          <option className="bg-navy" key={b.id} value={b.id}>{b?.name}</option>
-                        ))}
+                        {banks && banks
+                          .filter(b => (b.isActive ?? true) || b.id === formData.bankId)
+                          .map(b => (
+                            <option className="bg-navy" key={b.id} value={b.id}>{b?.name}</option>
+                          ))}
                       </select>
                     </div>
                  </div>
@@ -645,6 +742,79 @@ export default function AccountsManagementPage() {
                  </div>
               </form>
            </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal for Reassign Account */}
+      {reassignSource && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md px-4 animate-scale-in">
+          <div className="bg-navy/90 border border-white/10 rounded-[1.25rem] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-white/5 bg-white/5">
+              <h2 className="text-lg font-black text-white flex items-center gap-3 uppercase tracking-tighter">
+                <ArrowRightLeft className="w-5 h-5 text-emerald" />
+                {t('reassign.title')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReassignSource(null)}
+                className="text-slate hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleReassignSubmit} className="p-6 space-y-5">
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {t('reassign.description', {
+                  name: reassignSource.name,
+                  count: reassignSource._count?.transactions ?? 0,
+                })}
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-slate uppercase tracking-widest">
+                  {t('reassign.targetLabel')}
+                </label>
+                <select
+                  required
+                  value={reassignTargetId}
+                  onChange={(e) => setReassignTargetId(e.target.value)}
+                  data-testid="accounts-reassign-sel-target"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white font-bold text-xs outline-none focus:border-emerald/50 appearance-none"
+                >
+                  <option className="bg-navy" value="">{t('reassign.selectTarget')}</option>
+                  {accounts
+                    .filter(candidate => candidate.id !== reassignSource.id)
+                    .map(candidate => (
+                      <option className="bg-navy" key={candidate.id} value={candidate.id}>
+                        {candidate.name} ({accountTypes.find(at => at.value === candidate.type)?.label || candidate.type})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[10px] text-amber-300 leading-relaxed">
+                {t('reassign.warning')}
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReassignSource(null)}
+                  data-testid="accounts-reassign-btn-cancel"
+                  className="px-5 py-2.5 text-slate font-black uppercase text-[10px] tracking-widest hover:text-white transition-colors"
+                >
+                  {t('form.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!reassignTargetId || isReassigning}
+                  data-testid="accounts-reassign-btn-confirm"
+                  className="px-6 py-2.5 bg-emerald text-navy font-black text-xs uppercase tracking-widest rounded-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {isReassigning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isReassigning ? t('reassign.processing') : t('reassign.submit')}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>,
         document.body
       )}
