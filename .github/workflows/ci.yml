@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API · Build, Typecheck & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nexworth_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nexworth_ci
+      JWT_SECRET: ci-test-jwt-secret
+      NODE_ENV: test
+      USE_AI_MOCK: 'true'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client & build API workspace
+        run: npm run build:api
+
+      - name: Typecheck API
+        working-directory: apps/api
+        run: npx tsc --noEmit
+
+      - name: Push Prisma schema to CI Postgres
+        run: npm run db:push
+
+      - name: Run API unit tests
+        working-directory: apps/api
+        run: >-
+          npx vitest run
+          src/tests/controllers/
+          src/tests/middlewares/
+          src/tests/p6_transaction_behavior.test.ts
+          src/tests/p5_system_role_config.test.ts
+          src/tests/saving_investment_split.test.ts
+          src/tests/financial-record.controller.test.ts
+          src/tests/asset_note_persistence.test.ts
+          src/tests/bulk_import_integrity.test.ts
+          src/tests/loan.controller.test.ts
+          src/tests/password_reset.test.ts
+          src/tests/rsa_login.test.ts
+          src/tests/version_integrity.test.ts
+          src/tests/ai_api.test.ts
+
+      - name: Run API Postgres integration tests
+        working-directory: apps/api
+        run: >-
+          npx vitest run
+          src/tests/loan.integration.test.ts
+          src/tests/role_permission_integration.test.ts
+          src/tests/target_amount_and_role_deactivation.test.ts
+
+  web:
+    name: Web · Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Web
+        working-directory: apps/web
+        run: npx tsc --noEmit
+
+      - name: Run Web unit tests
+        working-directory: apps/web
+        run: >-
+          npx vitest run
+          src/tests/TransactionsFilteredSummary.test.tsx
+          src/tests/MobileBottomNav.test.tsx
+          src/tests/CashflowHealthWidget.test.tsx
+          src/tests/SecurityTransparency.test.tsx
+          src/tests/p3_benchmark_settings.test.tsx
+          src/tests/p4_feature_flag.test.ts
+
+      - name: Build Web
+        run: npm run build --workspace=frontend
