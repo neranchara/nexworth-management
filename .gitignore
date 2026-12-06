@@ -72,6 +72,9 @@ docs/*
 **/single_test_output.txt
 test-results/
 **/test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 coverage/
 **/coverage/
 .vitest/
