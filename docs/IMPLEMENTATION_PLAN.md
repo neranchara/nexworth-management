@@ -23,7 +23,7 @@
 4. ถ้าพบว่าสถานะในไฟล์นี้ผิดจากโค้ด: **แก้บอร์ดนี้ก่อน** แล้วค่อย code
 5. รายละเอียด Git: `docs/standards/Development & Git/GIT_WORKFLOW.md` · กฎรวม: `.cursorrules` · ข้ามค่าย: `AGENTS.md`
 
-**Last synced against codebase & Linear:** 2026-12-06 (`NEX-37`–`NEX-104`)
+**Last synced against codebase & Linear:** 2026-12-06 (`NEX-37`–`NEX-105`)
 
 ---
 
@@ -468,7 +468,7 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — Live Balance Sheet vs Period Cashflow Filter & Pure-Flow KPIs — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — PR open)
 
 ### Immediate focus (`v3.6.0` — `Todo` on Linear)
 1. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
