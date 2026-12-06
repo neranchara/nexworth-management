@@ -190,8 +190,21 @@
       "number": "Account Number",
       "type": "Type",
       "bank": "Bank",
+      "count": "Transactions",
       "status": "Status",
       "actions": "Actions"
+    },
+    "itemsUnit": "{count} txns",
+    "reassign": {
+      "title": "Reassign Account Transactions",
+      "description": "Move all transactions from \"{name}\" ({count} txns) to a target account and transfer balances automatically.",
+      "targetLabel": "Target Account",
+      "selectTarget": "Select target account...",
+      "warning": "Transactions and balances will be migrated atomically inside a database transaction (direct transfers between these two accounts must be edited/deleted first).",
+      "submit": "Confirm Reassign",
+      "processing": "Reassigning...",
+      "success": "Reassigned {count} transaction(s) successfully.",
+      "failed": "Reassign failed"
     },
     "status": {
       "active": "Active",
@@ -524,12 +537,27 @@
     "inactive": "Inactive",
     "edit": "Edit Type",
     "create": "New Type",
+    "categoriesUnit": "{count} categories",
+    "transactionsUnit": "{count} txns",
     "table": {
       "name": "Type Name",
       "logic": "System Logic",
       "behavior": "Behavior",
+      "categoriesCount": "Categories",
+      "transactionsCount": "Transactions",
       "status": "Status",
       "actions": "Actions"
+    },
+    "reassign": {
+      "title": "Reassign Type Items",
+      "description": "Move categories ({categories}) and transactions ({transactions}) from \"{name}\" to another transaction type.",
+      "targetLabel": "Target Transaction Type",
+      "selectTarget": "Select target type...",
+      "warning": "Duplicate category names in the target type will be merged automatically, and account balances will be recalculated if behavior changes.",
+      "submit": "Confirm Reassign",
+      "processing": "Reassigning...",
+      "success": "Reassigned {categories} categories and {transactions} transactions.",
+      "failed": "Reassign failed"
     },
     "form": {
       "name": "Type Name",
@@ -545,6 +573,7 @@
       "deleted": "Type deleted successfully",
       "deleteFailed": "Delete failed",
       "updated": "Type updated successfully",
+      "statusUpdated": "Status updated successfully",
       "created": "Type created successfully",
       "saveFailed": "Save failed"
     }
@@ -557,8 +586,20 @@
     "active": "Active",
     "inactive": "Inactive",
     "empty": "No categories defined in system.",
-    "table": { "name": "Category Name", "type": "Type", "status": "Status", "actions": "Actions" },
+    "itemsUnit": "{count} txns",
+    "table": { "name": "Category Name", "type": "Type", "count": "Transactions", "status": "Status", "actions": "Actions" },
     "modal": { "create": "Create New Category", "edit": "Edit Category" },
+    "reassign": {
+      "title": "Reassign Category Transactions",
+      "description": "Move all transactions from \"{name}\" ({count} txns) to another category.",
+      "targetLabel": "Target Category",
+      "selectTarget": "Select target category...",
+      "warning": "If moving across different behaviors (e.g. Expense -> Income), account balances will be recalculated automatically.",
+      "submit": "Confirm Reassign",
+      "processing": "Reassigning...",
+      "success": "Reassigned {count} transaction(s) successfully.",
+      "failed": "Reassign failed"
+    },
     "form": { "name": "Category Name", "type": "Transaction Type", "status": "Status", "statusHint": "Enable/Disable in dropdowns", "selectType": "Select Type", "cancel": "Cancel", "save": "Save Category" },
     "confirm": { "delete": "Are you sure you want to delete this category?" },
     "alert": { "deleted": "Category deleted successfully", "deleteFailed": "Delete failed", "updated": "Category updated successfully", "created": "Category created successfully", "saveFailed": "Save failed" }
@@ -567,12 +608,15 @@
     "title": "Bank Master Data",
     "subtitle": "A list of supported banks in the system for account creation",
     "addNew": "Add New Bank",
+    "active": "Active",
+    "inactive": "Inactive",
+    "accountsUnit": "{count} accounts",
     "empty": "No banks defined in system.",
-    "table": { "name": "Bank Name", "code": "Code", "color": "Color Mark", "actions": "Actions" },
+    "table": { "name": "Bank Name", "code": "Code", "color": "Color Mark", "accountsCount": "Accounts", "status": "Status", "actions": "Actions" },
     "modal": { "create": "Create New Bank", "edit": "Edit Bank" },
-    "form": { "name": "Bank Name", "code": "Bank Code (Unique)", "color": "Brand Color", "cancel": "Cancel", "save": "Save Bank" },
+    "form": { "name": "Bank Name", "code": "Bank Code (Unique)", "color": "Brand Color", "status": "Active Status", "statusDesc": "Show in bank selection dropdowns", "cancel": "Cancel", "save": "Save Bank" },
     "confirm": { "delete": "Are you sure you want to delete this bank? It will fail if any accounts are using it." },
-    "alert": { "deleted": "Bank deleted successfully", "deleteFailed": "Delete failed", "updated": "Bank updated successfully", "created": "Bank created successfully", "saveFailed": "Save failed" }
+    "alert": { "deleted": "Bank deleted successfully", "deleteFailed": "Delete failed", "updated": "Bank updated successfully", "statusUpdated": "Bank status updated", "created": "Bank created successfully", "saveFailed": "Save failed" }
   },
   "users": {
     "title": "Users",

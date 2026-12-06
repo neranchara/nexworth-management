@@ -111,13 +111,20 @@ export default function TransactionsPage() {
   };
 
   const resetForm = () => {
-    const expenseType = types.find(t => t.behavior === 'EXPENSE') || types[0];
+    const expenseType =
+      types.find(t => t.isActive && t.behavior === 'EXPENSE') ||
+      types.find(t => t.isActive) ||
+      types.find(t => t.behavior === 'EXPENSE') ||
+      types[0];
+    const defaultCat =
+      categories.find(c => c.isActive && c.typeId === expenseType?.id) ||
+      categories.find(c => c.typeId === expenseType?.id);
     setFormData({
       date: format(new Date(), 'yyyy-MM-dd'),
       actualDate: '',
       fromAccountId: '',
       toAccountId: '',
-      categoryId: categories.find(c => c.typeId === expenseType?.id)?.id || '',
+      categoryId: defaultCat?.id || '',
       typeId: expenseType?.id || '',
       amount: '',
       description: '',
@@ -712,8 +719,15 @@ export default function TransactionsPage() {
                   const groups: Record<string, TransactionCategory[]> = {};
                   categories
                     .filter(c => {
-                      const behavior = types.find(t => t.id === c.typeId)?.behavior ?? '';
-                      return !['LOAN_BORROW', 'LOAN_REPAY', 'LEND_OUT', 'LEND_REPAY'].includes(behavior);
+                      const parentType = types.find(t => t.id === c.typeId);
+                      const behavior = parentType?.behavior ?? '';
+                      if (['LOAN_BORROW', 'LOAN_REPAY', 'LEND_OUT', 'LEND_REPAY'].includes(behavior)) return false;
+                      // NEX-100: hide inactive categories or categories under inactive types when creating new transactions,
+                      // but preserve the current selection when editing an existing transaction.
+                      if (c.id === formData.categoryId) return true;
+                      if (c.isActive === false) return false;
+                      if (parentType && parentType.isActive === false) return false;
+                      return true;
                     })
                     .forEach(c => {
                       const typeName = types.find(t => t.id === c.typeId)?.name || 'Unknown';

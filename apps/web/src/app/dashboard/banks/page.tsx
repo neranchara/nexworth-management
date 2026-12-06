@@ -34,12 +34,14 @@ export default function BanksManagementPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentBankId, setCurrentBankId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   
   // Form fields
   const [formData, setFormData] = useState({
     code: '',
     name: '',
-    color: '#3B82F6'
+    color: '#3B82F6',
+    isActive: true,
   });
 
 
@@ -70,7 +72,8 @@ export default function BanksManagementPage() {
     setFormData({
       code: '',
       name: '',
-      color: '#3B82F6'
+      color: '#3B82F6',
+      isActive: true,
     });
     setIsEditing(false);
     setCurrentBankId(null);
@@ -85,11 +88,32 @@ export default function BanksManagementPage() {
     setFormData({
       code: b.code,
       name: b.name,
-      color: b.color || '#3B82F6'
+      color: b.color || '#3B82F6',
+      isActive: b.isActive ?? true,
     });
     setIsEditing(true);
     setCurrentBankId(b.id);
     setIsModalOpen(true);
+  };
+
+  const handleToggleActive = async (bank: Bank) => {
+    if (togglingId === bank.id) return;
+    setTogglingId(bank.id);
+    try {
+      await api.put(`/banks/${bank.id}`, {
+        code: bank.code,
+        name: bank.name,
+        color: bank.color || '#3B82F6',
+        isActive: !(bank.isActive ?? true),
+      });
+      showAlert(t('alert.statusUpdated'), 'success');
+      fetchBanks();
+    } catch (err: unknown) {
+      const errorResponse = err as { response?: { data?: { error?: string } } };
+      showAlert(errorResponse.response?.data?.error || t('alert.saveFailed'), 'error');
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -154,6 +178,14 @@ export default function BanksManagementPage() {
         case 'color':
           aValue = (a.color || '').toLowerCase();
           bValue = (b.color || '').toLowerCase();
+          break;
+        case 'accountsCount':
+          aValue = a._count?.accounts ?? 0;
+          bValue = b._count?.accounts ?? 0;
+          break;
+        case 'isActive':
+          aValue = (a.isActive ?? true) ? 1 : 0;
+          bValue = (b.isActive ?? true) ? 1 : 0;
           break;
         default:
           return 0;
@@ -260,9 +292,37 @@ export default function BanksManagementPage() {
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-                <div className="w-3.5 h-3.5 rounded border border-white/10 shrink-0" style={{ backgroundColor: bank.color }} />
-                <span className="text-[9px] text-slate font-mono">{bank.color}</span>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid={`banks-item-count-accounts-${bank.code}`}
+                    className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[9px] font-bold text-slate-300"
+                  >
+                    {t('accountsUnit', { count: bank._count?.accounts ?? 0 })}
+                  </span>
+                  <div className="w-3 h-3 rounded border border-white/10 shrink-0" style={{ backgroundColor: bank.color }} />
+                </div>
+                {hasPermission('banks', 'canUpdate') ? (
+                  <button
+                    type="button"
+                    disabled={togglingId === bank.id}
+                    onClick={() => handleToggleActive(bank)}
+                    data-testid={`banks-list-btn-toggle-active-${bank.code}`}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all disabled:opacity-50',
+                      (bank.isActive ?? true)
+                        ? 'bg-emerald/10 border-emerald/20 text-emerald hover:bg-emerald/20'
+                        : 'bg-slate-700/40 border-white/10 text-slate-400 hover:bg-white/10'
+                    )}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${(bank.isActive ?? true) ? 'bg-emerald animate-pulse' : 'bg-slate-500'}`} />
+                    {(bank.isActive ?? true) ? t('active') : t('inactive')}
+                  </button>
+                ) : (
+                  <span className={`text-[9px] font-bold ${(bank.isActive ?? true) ? 'text-emerald' : 'text-slate-400'}`}>
+                    {(bank.isActive ?? true) ? t('active') : t('inactive')}
+                  </span>
+                )}
               </div>
             </GlassCard>
           ))}
@@ -282,12 +342,18 @@ export default function BanksManagementPage() {
                   <th scope="col" className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('color')}>
                     <div className="flex items-center">{t('table.color')} <SortIcon column="color" /></div>
                   </th>
+                  <th scope="col" className="px-6 py-4 cursor-pointer hover:text-white transition-colors text-right" onClick={() => handleSort('accountsCount')}>
+                    <div className="flex items-center justify-end">{t('table.accountsCount')} <SortIcon column="accountsCount" /></div>
+                  </th>
+                  <th scope="col" className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('isActive')}>
+                    <div className="flex items-center">{t('table.status')} <SortIcon column="isActive" /></div>
+                  </th>
                   <th scope="col" className="px-6 py-4 text-right">{t('table.actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedBanks.length === 0 ? (
-                  <tr><td colSpan={4} className="py-8 text-center text-slate font-bold">{t('empty')}</td></tr>
+                  <tr><td colSpan={6} className="py-8 text-center text-slate font-bold">{t('empty')}</td></tr>
                 ) : sortedBanks.map((bank) => (
                   <tr key={bank.id} className="bg-white/[0.02] hover:bg-white/[0.06] transition-all group">
                     <td className="whitespace-nowrap py-3 px-6 text-sm font-bold text-white rounded-l-xl">
@@ -304,6 +370,37 @@ export default function BanksManagementPage() {
                         <div className="w-3.5 h-3.5 rounded border border-white/10" style={{ backgroundColor: bank.color }} />
                         <span className="text-slate-400 font-mono text-[10px]">{bank.color}</span>
                       </div>
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-3 text-right">
+                      <span
+                        data-testid={`banks-item-count-accounts-${bank.code}`}
+                        className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-bold text-white tabular-nums"
+                      >
+                        {bank._count?.accounts ?? 0}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-3">
+                      {hasPermission('banks', 'canUpdate') ? (
+                        <button
+                          type="button"
+                          disabled={togglingId === bank.id}
+                          onClick={() => handleToggleActive(bank)}
+                          data-testid={`banks-list-btn-toggle-active-${bank.code}`}
+                          className={clsx(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9px] font-bold border transition-all disabled:opacity-50',
+                            (bank.isActive ?? true)
+                              ? 'bg-emerald/10 border-emerald/20 text-emerald hover:bg-emerald/20'
+                              : 'bg-slate-700/40 border-white/10 text-slate-400 hover:bg-white/10'
+                          )}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${(bank.isActive ?? true) ? 'bg-emerald animate-pulse' : 'bg-slate-500'}`} />
+                          {(bank.isActive ?? true) ? t('active') : t('inactive')}
+                        </button>
+                      ) : (
+                        <span className={`text-[9px] font-bold ${(bank.isActive ?? true) ? 'text-emerald' : 'text-slate-400'}`}>
+                          {(bank.isActive ?? true) ? t('active') : t('inactive')}
+                        </span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap py-3 px-6 text-right rounded-r-xl">
                       <div className="flex items-center justify-end gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -395,6 +492,21 @@ export default function BanksManagementPage() {
                        />
                     </div>
                   </div>
+
+                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
+                    <div>
+                      <p className="text-xs font-black text-white uppercase tracking-tight">{t('form.status')}</p>
+                      <p className="text-[9px] text-slate font-bold">{t('form.statusDesc')}</p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="banks-form-btn-toggle-active"
+                      onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${formData.isActive ? 'bg-emerald' : 'bg-white/10'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${formData.isActive ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
+                 </div>
 
                  <div className="flex justify-end gap-4 pt-4 border-t border-white/5">
                     <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-3 text-slate font-black uppercase text-[10px] tracking-widest hover:text-white transition-colors">{t('form.cancel')}</button>

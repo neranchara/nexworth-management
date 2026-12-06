@@ -5,7 +5,11 @@ export interface Bank {
   code: string;
   name: string;
   color?: string;
+  isActive?: boolean;
   organizationId?: string | null;
+  _count?: {
+    accounts: number;
+  };
 }
 
 export interface User {
@@ -51,6 +55,9 @@ export interface Account {
   balance?: number;
   tag?: string | null;
   targetAmount?: number | null;
+  _count?: {
+    transactions: number;
+  };
 }
 
 export interface TransactionType {
@@ -61,6 +68,10 @@ export interface TransactionType {
   defaultDirection?: string | null;
   isExpenseLike?: boolean;
   cashflowBucket?: string | null;
+  _count?: {
+    categories: number;
+    transactions: number;
+  };
 }
 
 export interface TransactionCategory {
@@ -70,6 +81,9 @@ export interface TransactionCategory {
   isActive: boolean;
   systemKey?: string | null;
   type?: TransactionType;
+  _count?: {
+    transactions: number;
+  };
 }
 
 export interface LinkedTransactionSummary {

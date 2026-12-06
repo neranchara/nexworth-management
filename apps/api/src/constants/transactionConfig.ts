@@ -76,3 +76,23 @@ export function getAssetMultiplier(
   if (!meta) return 0;
   return isLiability ? meta.liabMultiplier : meta.assetMultiplier;
 }
+
+/**
+ * NEX-100: Resolves the effective transaction direction when reassigning a transaction
+ * to a different TransactionType (e.g. EXPENSE -> INCOME). Linked transfer legs always
+ * keep their original FROM/TO direction so transfer pairs never invert.
+ */
+export function resolveReassignDirection(
+  tx: { direction?: string | null; linkedTransactionId?: string | null },
+  sourceType: { behavior: string; defaultDirection?: string | null },
+  targetType: { behavior: string; defaultDirection?: string | null }
+): string | null {
+  if (tx.linkedTransactionId) return tx.direction ?? null;
+  const srcDir = getDirection(sourceType.behavior, sourceType.defaultDirection);
+  const dstDir = getDirection(targetType.behavior, targetType.defaultDirection);
+  if (srcDir !== dstDir) {
+    if (dstDir === 'INBOUND') return 'TO';
+    if (dstDir === 'OUTBOUND') return 'FROM';
+  }
+  return tx.direction ?? null;
+}

@@ -381,7 +381,9 @@ export default function LiabilitiesPage() {
                     className="w-full bg-navy/50 border border-rose-500/20 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-rose-400 appearance-none"
                   >
                     <option value="" className="bg-[#001F3F]">{t('form.noInstitution')}</option>
-                    {banks.map(b => <option key={b.id} value={b.id} className="bg-[#001F3F]">{b.name}</option>)}
+                    {banks
+                      .filter(b => (b.isActive ?? true) || b.id === formData.bankId)
+                      .map(b => <option key={b.id} value={b.id} className="bg-[#001F3F]">{b.name}</option>)}
                   </select>
                 </div>
             </div>

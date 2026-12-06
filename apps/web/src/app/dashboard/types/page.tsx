@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { TransactionType } from '@/types/models';
-import { Edit2, Trash2, X, CheckCircle, AlertCircle, Layers, Plus, LayoutGrid, List } from 'lucide-react';
+import { Edit2, Trash2, X, CheckCircle, AlertCircle, Layers, Plus, LayoutGrid, List, ArrowRightLeft, Loader2 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
 import { clsx } from 'clsx';
 
@@ -32,6 +32,12 @@ export default function TransactionTypesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentTypeId, setCurrentTypeId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // Reassign modal state
+  const [reassignSource, setReassignSource] = useState<TransactionType | null>(null);
+  const [reassignTargetId, setReassignTargetId] = useState('');
+  const [isReassigning, setIsReassigning] = useState(false);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -101,6 +107,50 @@ export default function TransactionTypesPage() {
     setIsEditing(true);
     setCurrentTypeId(t.id);
     setIsModalOpen(true);
+  };
+
+  const handleToggleActive = async (t: TransactionType) => {
+    if (togglingId === t.id) return;
+    setTogglingId(t.id);
+    try {
+      await api.put(`/types/${t.id}`, {
+        name: t.name,
+        behavior: t.behavior,
+        isActive: !t.isActive,
+      });
+      showAlert(tl('alert.statusUpdated'), 'success');
+      fetchTypes();
+    } catch (err: unknown) {
+      const errorResponse = err as { response?: { data?: { error?: string } } };
+      showAlert(errorResponse.response?.data?.error || tl('alert.saveFailed'), 'error');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const openReassignModal = (t: TransactionType) => {
+    setReassignSource(t);
+    setReassignTargetId('');
+  };
+
+  const handleReassignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reassignSource || !reassignTargetId || isReassigning) return;
+    setIsReassigning(true);
+    try {
+      const res = await api.post(`/types/${reassignSource.id}/reassign`, { targetTypeId: reassignTargetId });
+      const totalCats = (res.data?.movedCategories ?? 0) + (res.data?.mergedCategories ?? 0);
+      const totalTxs = res.data?.movedTransactions ?? 0;
+      showAlert(tl('reassign.success', { categories: totalCats, transactions: totalTxs }), 'success');
+      setReassignSource(null);
+      setReassignTargetId('');
+      fetchTypes();
+    } catch (err: unknown) {
+      const errorResponse = err as { response?: { data?: { error?: string } } };
+      showAlert(errorResponse.response?.data?.error || tl('reassign.failed'), 'error');
+    } finally {
+      setIsReassigning(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -218,20 +268,65 @@ export default function TransactionTypesPage() {
                     </code>
                   </div>
                   <div className="flex gap-0.5 shrink-0">
-                    <button onClick={() => openEditModal(t)} className="p-1 text-slate hover:text-white transition-colors">
-                      <Edit2 className="w-5 h-5" />
+                    <button
+                      type="button"
+                      onClick={() => openReassignModal(t)}
+                      data-testid={`types-list-btn-reassign-${t.id}`}
+                      title={tl('reassign.title')}
+                      className="p-1 text-slate hover:text-emerald transition-colors"
+                    >
+                      <ArrowRightLeft className="w-4 h-4" />
                     </button>
-                    <button onClick={() => handleDelete(t.id)} className="p-1 text-slate hover:text-rose transition-colors">
-                      <Trash2 className="w-5 h-5" />
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(t)}
+                      data-testid={`types-list-btn-edit-${t.id}`}
+                      className="p-1 text-slate hover:text-white transition-colors"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(t.id)}
+                      data-testid={`types-list-btn-delete-${t.id}`}
+                      className="p-1 text-slate hover:text-rose transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-                {/* Row 2: Status + Behavior label */}
+                {/* Row 2: Counts */}
+                <div className="flex items-center gap-2 mb-2 text-[9px] font-bold">
+                  <span
+                    data-testid={`types-item-count-categories-${t.id}`}
+                    className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300"
+                  >
+                    {tl('categoriesUnit', { count: t._count?.categories ?? 0 })}
+                  </span>
+                  <span
+                    data-testid={`types-item-count-transactions-${t.id}`}
+                    className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300"
+                  >
+                    {tl('transactionsUnit', { count: t._count?.transactions ?? 0 })}
+                  </span>
+                </div>
+                {/* Row 3: Status toggle + Behavior label */}
                 <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                  <div className="flex items-center gap-1.5 text-[8px] font-black text-slate uppercase tracking-widest">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.isActive ? 'bg-emerald animate-pulse' : 'bg-slate-700'}`} />
+                  <button
+                    type="button"
+                    disabled={togglingId === t.id}
+                    onClick={() => handleToggleActive(t)}
+                    data-testid={`types-list-btn-toggle-active-${t.id}`}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border transition-all disabled:opacity-50',
+                      t.isActive
+                        ? 'bg-emerald/10 border-emerald/20 text-emerald hover:bg-emerald/20'
+                        : 'bg-slate-700/40 border-white/10 text-slate-400 hover:bg-white/10'
+                    )}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.isActive ? 'bg-emerald animate-pulse' : 'bg-slate-500'}`} />
                     {t.isActive ? tl('active') : tl('inactive')}
-                  </div>
+                  </button>
                   <span className={`text-[9px] font-bold italic opacity-70 ${behaviorInfo?.color || 'text-slate'}`}>
                     {behaviorInfo?.label}
                   </span>
@@ -248,6 +343,8 @@ export default function TransactionTypesPage() {
                 <th className="px-4 py-3 text-left text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.name')}</th>
                 <th className="px-4 py-3 text-left text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.logic')}</th>
                 <th className="px-4 py-3 text-left text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.behavior')}</th>
+                <th className="px-4 py-3 text-right text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.categoriesCount')}</th>
+                <th className="px-4 py-3 text-right text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.transactionsCount')}</th>
                 <th className="px-4 py-3 text-left text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.status')}</th>
                 <th className="px-4 py-3 text-right text-[9px] font-black text-slate uppercase tracking-widest">{tl('table.actions')}</th>
               </tr>
@@ -268,20 +365,58 @@ export default function TransactionTypesPage() {
                     <td className="px-4 py-3">
                       <span className={`text-[10px] font-bold ${behaviorInfo?.color || 'text-slate'}`}>{behaviorInfo?.label || t.behavior}</span>
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <span data-testid={`types-item-count-categories-${t.id}`} className="text-xs font-bold text-white tabular-nums">
+                        {t._count?.categories ?? 0}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span data-testid={`types-item-count-transactions-${t.id}`} className="text-xs font-bold text-slate-300 tabular-nums">
+                        {t._count?.transactions ?? 0}
+                      </span>
+                    </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`w-1.5 h-1.5 rounded-full ${t.isActive ? 'bg-emerald animate-pulse' : 'bg-slate-700'}`} />
-                        <span className={`text-[9px] font-bold ${t.isActive ? 'text-emerald' : 'text-slate'}`}>
-                          {t.isActive ? tl('active') : tl('inactive')}
-                        </span>
-                      </div>
+                      <button
+                        type="button"
+                        disabled={togglingId === t.id}
+                        onClick={() => handleToggleActive(t)}
+                        data-testid={`types-list-btn-toggle-active-${t.id}`}
+                        className={clsx(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9px] font-bold border transition-all disabled:opacity-50',
+                          t.isActive
+                            ? 'bg-emerald/10 border-emerald/20 text-emerald hover:bg-emerald/20'
+                            : 'bg-slate-700/40 border-white/10 text-slate-400 hover:bg-white/10'
+                        )}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${t.isActive ? 'bg-emerald animate-pulse' : 'bg-slate-500'}`} />
+                        {t.isActive ? tl('active') : tl('inactive')}
+                      </button>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
-                        <button onClick={() => openEditModal(t)} className="p-1.5 text-slate hover:text-white transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => openReassignModal(t)}
+                          data-testid={`types-list-btn-reassign-${t.id}`}
+                          title={tl('reassign.title')}
+                          className="p-1.5 text-slate hover:text-emerald transition-colors"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(t)}
+                          data-testid={`types-list-btn-edit-${t.id}`}
+                          className="p-1.5 text-slate hover:text-white transition-colors"
+                        >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => handleDelete(t.id)} className="p-1.5 text-slate hover:text-rose transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(t.id)}
+                          data-testid={`types-list-btn-delete-${t.id}`}
+                          className="p-1.5 text-slate hover:text-rose transition-colors"
+                        >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -314,6 +449,7 @@ export default function TransactionTypesPage() {
                     <input 
                       type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})}
                       placeholder="e.g. Daily Expense"
+                      data-testid="types-form-input-name"
                       className="w-full bg-white/5 border border-white/5 rounded-xl px-4 py-3 text-white font-bold text-xs outline-none focus:border-emerald/50 transition-all" 
                     />
                  </div>
@@ -322,6 +458,7 @@ export default function TransactionTypesPage() {
                     <label className="text-[10px] font-black text-slate uppercase tracking-widest opacity-40">{tl('form.behavior')}</label>
                     <select 
                       required value={formData.behavior} onChange={(e) => setFormData({...formData, behavior: e.target.value})}
+                      data-testid="types-form-sel-behavior"
                       className="w-full bg-white/5 border border-white/5 rounded-xl px-4 py-3 text-white font-bold text-xs outline-none focus:border-emerald/50 appearance-none transition-all"
                     >
                       {behaviors.map(b => (
@@ -342,6 +479,7 @@ export default function TransactionTypesPage() {
                     </div>
                     <button 
                       type="button"
+                      data-testid="types-form-btn-toggle-active"
                       onClick={() => setFormData({...formData, isActive: !formData.isActive})}
                       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${formData.isActive ? 'bg-emerald' : 'bg-white/10'}`}
                     >
@@ -351,12 +489,85 @@ export default function TransactionTypesPage() {
 
                  <div className="flex justify-end gap-4 pt-4">
                     <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-3 text-slate font-black uppercase text-[10px] tracking-widest hover:text-white transition-colors">{tl('form.cancel')}</button>
-                    <button type="submit" className="px-8 py-3 bg-emerald text-navy font-black text-xs uppercase tracking-widest rounded-xl shadow-[0_0_20px_rgba(80,200,120,0.3)] hover:shadow-[0_0_30px_rgba(80,200,120,0.5)] active:scale-95 transition-all">
+                    <button type="submit" data-testid="types-form-btn-save" className="px-8 py-3 bg-emerald text-navy font-black text-xs uppercase tracking-widest rounded-xl shadow-[0_0_20px_rgba(80,200,120,0.3)] hover:shadow-[0_0_30px_rgba(80,200,120,0.5)] active:scale-95 transition-all">
                       {tl('form.save')}
                     </button>
                  </div>
               </form>
            </div>
+        </div>
+      )}
+
+      {/* Modal for Reassign Type */}
+      {reassignSource && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md px-4 animate-scale-in">
+          <div className="bg-navy/90 border border-white/10 rounded-[1.25rem] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-white/5 bg-white/5">
+              <h2 className="text-lg font-black text-white flex items-center gap-3 uppercase tracking-tighter">
+                <ArrowRightLeft className="w-5 h-5 text-emerald" />
+                {tl('reassign.title')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReassignSource(null)}
+                className="text-slate hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleReassignSubmit} className="p-6 space-y-5">
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {tl('reassign.description', {
+                  name: reassignSource.name,
+                  categories: reassignSource._count?.categories ?? 0,
+                  transactions: reassignSource._count?.transactions ?? 0,
+                })}
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-slate uppercase tracking-widest">
+                  {tl('reassign.targetLabel')}
+                </label>
+                <select
+                  required
+                  value={reassignTargetId}
+                  onChange={(e) => setReassignTargetId(e.target.value)}
+                  data-testid="types-reassign-sel-target"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white font-bold text-xs outline-none focus:border-emerald/50 appearance-none"
+                >
+                  <option className="bg-navy" value="">{tl('reassign.selectTarget')}</option>
+                  {types
+                    .filter(candidate => candidate.id !== reassignSource.id)
+                    .map(candidate => (
+                      <option className="bg-navy" key={candidate.id} value={candidate.id}>
+                        {candidate.name} ({candidate.behavior})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[10px] text-amber-300 leading-relaxed">
+                {tl('reassign.warning')}
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReassignSource(null)}
+                  data-testid="types-reassign-btn-cancel"
+                  className="px-5 py-2.5 text-slate font-black uppercase text-[10px] tracking-widest hover:text-white transition-colors"
+                >
+                  {tl('form.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!reassignTargetId || isReassigning}
+                  data-testid="types-reassign-btn-confirm"
+                  className="px-6 py-2.5 bg-emerald text-navy font-black text-xs uppercase tracking-widest rounded-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {isReassigning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isReassigning ? tl('reassign.processing') : tl('reassign.submit')}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

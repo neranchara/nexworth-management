@@ -6,6 +6,7 @@ const bankSchema = z.object({
   code: z.string().min(1).max(10),
   name: z.string().min(1),
   color: z.string().optional().nullable(),
+  isActive: z.boolean().default(true),
 });
 
 export const listBanksHandler = async (request: FastifyRequest, reply: FastifyReply) => {
@@ -13,6 +14,7 @@ export const listBanksHandler = async (request: FastifyRequest, reply: FastifyRe
     const user = request.user as { sub: string, organizationId: string };
     const banks = await prisma.bank.findMany({ 
       where: { organizationId: user.organizationId },
+      include: { _count: { select: { accounts: true } } },
       orderBy: { name: 'asc' } 
     });
     return reply.send({ banks });
@@ -34,7 +36,8 @@ export const createBankHandler = async (request: FastifyRequest, reply: FastifyR
     if (existing) return reply.status(400).send({ error: 'Bank code already exists in your organization' });
 
     const newBank = await prisma.bank.create({ 
-      data: { ...body, organizationId: user.organizationId } 
+      data: { ...body, organizationId: user.organizationId },
+      include: { _count: { select: { accounts: true } } },
     });
     return reply.status(201).send({ message: 'Bank created', bank: newBank });
   } catch (error) {
@@ -66,6 +69,7 @@ export const updateBankHandler = async (request: FastifyRequest<{ Params: { id: 
     const updated = await prisma.bank.update({
       where: { id },
       data: body,
+      include: { _count: { select: { accounts: true } } },
     });
     return reply.send({ message: 'Bank updated', bank: updated });
   } catch (error) {
