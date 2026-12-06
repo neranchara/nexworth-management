@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getSystemCategory, updateTransactionHandler } from '../../controllers/transaction.controller';
+import { getSystemCategory, updateTransactionHandler, deleteTransactionHandler } from '../../controllers/transaction.controller';
 import { SYSTEM_CATEGORY_KEYS } from '../../constants/transactionConfig.js';
 import { prisma } from '../../lib/prisma';
 
@@ -319,6 +319,15 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
   const transferOutCatId = '15612f36-f503-482a-bc69-9c9ec28e587a';
   const expenseTypeId = '50eef538-7008-4732-a6b3-8039b36305c6';
 
+  const liabAccId = '70eef538-7008-4732-a6b3-8039b36305c9';
+  const liabPayCatId = '80eef538-7008-4732-a6b3-8039b36305ca';
+  const liabPayTypeId = '90eef538-7008-4732-a6b3-8039b36305cb';
+  const investCatId = 'a0eef538-7008-4732-a6b3-8039b36305cc';
+  const investTypeId = 'b0eef538-7008-4732-a6b3-8039b36305cd';
+  const expenseCatId = 'c0eef538-7008-4732-a6b3-8039b36305ce';
+  const transferInCatId = 'd0eef538-7008-4732-a6b3-8039b36305cf';
+  const incomeTypeId = 'e0eef538-7008-4732-a6b3-8039b36305d0';
+
   function makeReply() {
     return {
       status: vi.fn().mockReturnThis(),
@@ -328,10 +337,11 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
 
   function makeTxClient() {
     const tx: any = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       account: {
         findUnique: vi.fn().mockImplementation(({ where }: any) => Promise.resolve({
           id: where.id,
-          type: 'BANK',
+          type: where.id === liabAccId ? 'LIABILITY' : 'BANK',
           userId,
           organizationId: orgId,
           isPersonal: true,
@@ -343,9 +353,9 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
         aggregate: vi.fn().mockResolvedValue({ _sum: { amount: 100000 } }),
       },
       liability: {
-        findUnique: vi.fn().mockResolvedValue(null),
-        upsert: vi.fn().mockResolvedValue({ id: 'liab-1', amount: 0 }),
-        aggregate: vi.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+        findUnique: vi.fn().mockResolvedValue({ id: 'liab-1', amount: 20000 }),
+        upsert: vi.fn().mockResolvedValue({ id: 'liab-1', amount: 10000 }),
+        aggregate: vi.fn().mockResolvedValue({ _sum: { amount: 10000 } }),
       },
       goalAllocation: {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -354,29 +364,91 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
         upsert: vi.fn().mockResolvedValue({}),
       },
       transactionType: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: transferTypeId,
-          behavior: 'INTERNAL_TRANSFER',
-          isExpenseLike: false,
-          defaultDirection: 'NEUTRAL',
-          assetMultiplier: 1,
-          liabMultiplier: -1,
+        findUnique: vi.fn().mockImplementation(({ where }: any) => {
+          if (where.id === expenseTypeId) {
+            return Promise.resolve({ id: expenseTypeId, behavior: 'EXPENSE', isExpenseLike: true, defaultDirection: 'OUTBOUND', assetMultiplier: -1, liabMultiplier: 1 });
+          }
+          if (where.id === investTypeId) {
+            return Promise.resolve({ id: investTypeId, behavior: 'INVESTMENT', isExpenseLike: false, defaultDirection: 'OUTBOUND', assetMultiplier: 1, liabMultiplier: -1 });
+          }
+          if (where.id === liabPayTypeId) {
+            return Promise.resolve({ id: liabPayTypeId, behavior: 'LIABILITY_PAYMENT', isExpenseLike: false, defaultDirection: 'OUTBOUND', assetMultiplier: -1, liabMultiplier: -1 });
+          }
+          if (where.id === incomeTypeId) {
+            return Promise.resolve({ id: incomeTypeId, behavior: 'INCOME', isExpenseLike: false, defaultDirection: 'INBOUND', assetMultiplier: 1, liabMultiplier: -1 });
+          }
+          return Promise.resolve({
+            id: transferTypeId,
+            behavior: 'INTERNAL_TRANSFER',
+            isExpenseLike: false,
+            defaultDirection: 'NEUTRAL',
+            assetMultiplier: 1,
+            liabMultiplier: -1,
+          });
         }),
         findFirst: vi.fn().mockResolvedValue({ id: expenseTypeId, behavior: 'EXPENSE' }),
         create: vi.fn(),
       },
       transactionCategory: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: transferOutCatId,
-          name: 'โอนออกภายใน',
-          typeId: expenseTypeId,
-          systemKey: SYSTEM_CATEGORY_KEYS.TRANSFER_OUT,
-          type: { id: expenseTypeId, behavior: 'EXPENSE' },
+        findFirst: vi.fn().mockImplementation(({ where }: any) => {
+          if (where?.id === transferCatId) {
+            return Promise.resolve({
+              id: transferCatId,
+              name: 'โอนภายใน',
+              typeId: transferTypeId,
+              type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER', isExpenseLike: false, defaultDirection: 'NEUTRAL' },
+            });
+          }
+          if (where?.id === expenseCatId) {
+            return Promise.resolve({
+              id: expenseCatId,
+              name: 'อาหาร',
+              typeId: expenseTypeId,
+              type: { id: expenseTypeId, behavior: 'EXPENSE', isExpenseLike: true, defaultDirection: 'OUTBOUND' },
+            });
+          }
+          if (where?.id === investCatId) {
+            return Promise.resolve({
+              id: investCatId,
+              name: 'ลงทุนทอง',
+              typeId: investTypeId,
+              type: { id: investTypeId, behavior: 'INVESTMENT', isExpenseLike: false, defaultDirection: 'OUTBOUND' },
+            });
+          }
+          if (where?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_OUT) {
+            return Promise.resolve({
+              id: transferOutCatId,
+              name: 'โอนออกภายใน',
+              typeId: expenseTypeId,
+              systemKey: SYSTEM_CATEGORY_KEYS.TRANSFER_OUT,
+              type: { id: expenseTypeId, behavior: 'EXPENSE', isExpenseLike: true },
+            });
+          }
+          if (where?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_IN) {
+            return Promise.resolve({
+              id: transferInCatId,
+              name: 'โอนเข้าภายใน',
+              typeId: incomeTypeId,
+              systemKey: SYSTEM_CATEGORY_KEYS.TRANSFER_IN,
+              type: { id: incomeTypeId, behavior: 'INCOME', isExpenseLike: false },
+            });
+          }
+          if (where?.systemKey === SYSTEM_CATEGORY_KEYS.LIABILITY_PAYMENT_SYS) {
+            return Promise.resolve({
+              id: liabPayCatId,
+              name: 'ชำระบัตรเครดิต',
+              typeId: liabPayTypeId,
+              systemKey: SYSTEM_CATEGORY_KEYS.LIABILITY_PAYMENT_SYS,
+              type: { id: liabPayTypeId, behavior: 'LIABILITY_PAYMENT', isExpenseLike: false },
+            });
+          }
+          return Promise.resolve(null);
         }),
         update: vi.fn(),
         create: vi.fn(),
       },
       transaction: {
+        findUnique: vi.fn(),
         update: vi.fn().mockImplementation(({ where, data }: any) => Promise.resolve({
           id: where.id,
           accountId: data.accountId ?? toAccId,
@@ -392,15 +464,21 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
           loanId: null,
           organizationId: orgId,
           userId,
-          category: { id: transferCatId, type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER' } },
-          type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER' },
+          category: { id: data.categoryId ?? transferCatId, type: { id: data.typeId ?? transferTypeId, behavior: 'INTERNAL_TRANSFER' } },
+          type: { id: data.typeId ?? transferTypeId, behavior: 'INTERNAL_TRANSFER' },
         })),
         create: vi.fn().mockImplementation(({ data }: any) => Promise.resolve({
           id: newLegId,
           ...data,
         })),
         delete: vi.fn().mockResolvedValue({ id: linkedTxId }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         aggregate: vi.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+      },
+      loan: {
+        update: vi.fn(),
+        create: vi.fn(),
+        delete: vi.fn(),
       },
     };
     return tx;
@@ -410,6 +488,7 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
     const deadlockErr = () => {
       throw new Error('SELF-DEADLOCK REGRESSION: root prisma called inside $transaction callback instead of tx');
     };
+    (prisma.transaction.findUnique as any).mockImplementation(deadlockErr);
     (prisma.transaction.create as any).mockImplementation(deadlockErr);
     (prisma.transaction.update as any).mockImplementation(deadlockErr);
     (prisma.transaction.delete as any).mockImplementation(deadlockErr);
@@ -417,16 +496,17 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
     (prisma.asset.findUnique as any).mockImplementation(deadlockErr);
     (prisma.liability.findUnique as any).mockImplementation(deadlockErr);
     (prisma.transactionCategory.findFirst as any).mockImplementation(deadlockErr);
+    (prisma.transactionType.findUnique as any).mockImplementation(deadlockErr);
   }
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('Single -> Transfer conversion uses tx exclusively inside $transaction (no self-deadlock)', async () => {
+  it('Single -> Transfer conversion acquires FOR UPDATE lock and uses tx exclusively inside $transaction', async () => {
     const tx = makeTxClient();
 
-    (prisma.transaction.findUnique as any).mockResolvedValueOnce({
+    tx.transaction.findUnique.mockResolvedValueOnce({
       id: txId,
       organizationId: orgId,
       userId,
@@ -442,24 +522,9 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
       taxType: 'NONE',
       transactionType: 'INCOME',
     });
-    (prisma.transactionCategory.findFirst as any).mockResolvedValueOnce({
-      id: transferCatId,
-      typeId: transferTypeId,
-      type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER', isExpenseLike: false },
-    });
-    (prisma.transactionType.findUnique as any).mockResolvedValueOnce({
-      id: transferTypeId,
-      behavior: 'INTERNAL_TRANSFER',
-      isExpenseLike: false,
-      defaultDirection: 'NEUTRAL',
-    });
-    (prisma.account.findUnique as any).mockResolvedValueOnce({ id: toAccId, type: 'BANK' });
-    (prisma.asset.findUnique as any).mockResolvedValueOnce({ id: 'asset-to' });
 
-    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => {
-      poisonRootPrismaInsideTx();
-      return fn(tx);
-    });
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
 
     const request: any = {
       user: { sub: userId, organizationId: orgId },
@@ -482,6 +547,7 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
 
     await updateTransactionHandler(request, reply);
 
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(reply.status).not.toHaveBeenCalledWith(500);
     expect(reply.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -493,10 +559,10 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
     expect(tx.transaction.update).toHaveBeenCalledTimes(2);
   });
 
-  it('Transfer -> Single conversion deletes linked leg via tx (not root prisma)', async () => {
+  it('Transfer -> Single conversion deletes linked leg via tx and derives direction from NEW category type', async () => {
     const tx = makeTxClient();
 
-    (prisma.transaction.findUnique as any)
+    tx.transaction.findUnique
       .mockResolvedValueOnce({
         id: txId,
         organizationId: orgId,
@@ -521,24 +587,9 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
         amount: 50000,
         direction: 'FROM',
       });
-    (prisma.transactionCategory.findFirst as any).mockResolvedValueOnce({
-      id: transferCatId,
-      typeId: transferTypeId,
-      type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER', isExpenseLike: false },
-    });
-    (prisma.transactionType.findUnique as any).mockResolvedValueOnce({
-      id: transferTypeId,
-      behavior: 'INTERNAL_TRANSFER',
-      isExpenseLike: false,
-      defaultDirection: 'NEUTRAL',
-    });
-    (prisma.account.findUnique as any).mockResolvedValueOnce({ id: toAccId, type: 'BANK' });
-    (prisma.asset.findUnique as any).mockResolvedValueOnce({ id: 'asset-to' });
 
-    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => {
-      poisonRootPrismaInsideTx();
-      return fn(tx);
-    });
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
 
     const request: any = {
       user: { sub: userId, organizationId: orgId },
@@ -546,94 +597,11 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
       body: {
         date: '2026-11-19T00:00:00.000Z',
         actualDate: null,
+        accountId: toAccId,
         fromAccountId: null,
-        toAccountId: toAccId,
-        categoryId: transferCatId,
-        typeId: transferTypeId,
-        amount: 50000,
-        description: 'ซื้อทองเส้น',
-        note: '',
-        direction: 'TO',
-      },
-      log: { error: vi.fn() },
-    };
-    const reply = makeReply();
-
-    await updateTransactionHandler(request, reply);
-
-    expect(reply.status).not.toHaveBeenCalledWith(500);
-    expect(reply.send).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'Transaction updated (v2)' })
-    );
-    expect(tx.transaction.delete).toHaveBeenCalledWith({ where: { id: linkedTxId } });
-  });
-
-  it('Transfer -> Transfer update updates linked leg via tx (not root prisma)', async () => {
-    const tx = makeTxClient();
-
-    (prisma.transaction.findUnique as any)
-      .mockResolvedValueOnce({
-        id: txId,
-        organizationId: orgId,
-        userId,
-        accountId: toAccId,
-        categoryId: transferCatId,
-        typeId: transferTypeId,
-        amount: 50000,
-        date: new Date('2026-11-19T00:00:00.000Z'),
-        actualDate: null,
-        linkedTransactionId: linkedTxId,
-        direction: 'TO',
-        taxAmount: 0,
-        taxType: 'NONE',
-        transactionType: 'INCOME',
-      })
-      .mockResolvedValueOnce({
-        id: linkedTxId,
-        accountId: fromAccId,
-        categoryId: transferOutCatId,
+        toAccountId: null,
+        categoryId: expenseCatId, // Changing TO-leg transfer into a single EXPENSE (OUTBOUND -> FROM)
         typeId: expenseTypeId,
-        amount: 50000,
-        direction: 'FROM',
-      });
-    (prisma.transactionCategory.findFirst as any)
-      .mockResolvedValueOnce({
-        id: transferCatId,
-        typeId: transferTypeId,
-        type: { id: transferTypeId, behavior: 'INTERNAL_TRANSFER', isExpenseLike: false },
-      })
-      .mockResolvedValueOnce({
-        id: transferOutCatId,
-        typeId: expenseTypeId,
-        systemKey: SYSTEM_CATEGORY_KEYS.TRANSFER_OUT,
-        type: { id: expenseTypeId, behavior: 'EXPENSE' },
-      });
-    (prisma.transactionType.findUnique as any).mockResolvedValueOnce({
-      id: transferTypeId,
-      behavior: 'INTERNAL_TRANSFER',
-      isExpenseLike: false,
-      defaultDirection: 'NEUTRAL',
-    });
-    (prisma.account.findUnique as any)
-      .mockResolvedValueOnce({ id: toAccId, type: 'BANK', isPersonal: true })
-      .mockResolvedValueOnce({ id: toAccId, type: 'BANK', isPersonal: true });
-    (prisma.asset.findUnique as any).mockResolvedValueOnce({ id: 'asset-to' });
-
-    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => {
-      poisonRootPrismaInsideTx();
-      return fn(tx);
-    });
-
-    const request: any = {
-      user: { sub: userId, organizationId: orgId },
-      params: { id: txId },
-      body: {
-        date: '2026-11-19T00:00:00.000Z',
-        actualDate: null,
-        fromAccountId: fromAccId,
-        toAccountId: toAccId,
-        categoryId: transferCatId,
-        typeId: transferTypeId,
         amount: 50000,
         description: 'ซื้อทองเส้น',
         note: '',
@@ -646,13 +614,300 @@ describe('Transaction Controller - updateTransactionHandler() tx isolation (NEX-
     await updateTransactionHandler(request, reply);
 
     expect(reply.status).not.toHaveBeenCalledWith(500);
-    expect(reply.send).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'Transaction updated (v2)' })
+    expect(tx.transaction.delete).toHaveBeenCalledWith({ where: { id: linkedTxId } });
+    expect(tx.transaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: txId },
+        data: expect.objectContaining({ direction: 'FROM', linkedTransactionId: null }),
+      })
     );
-    expect(tx.transaction.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('Transfer -> Transfer preserves FROM leg direction even when existingType.isExpenseLike is false (NEX-98)', async () => {
+    const tx = makeTxClient();
+
+    // Reproduces the 08:47:46 prod bug: primary leg has direction='FROM' with a non-expense type.
+    // Previously `isExistingExpense=false` caused it to flip FROM <-> TO and swap accounts!
+    tx.transaction.findUnique
+      .mockResolvedValueOnce({
+        id: txId,
+        organizationId: orgId,
+        userId,
+        accountId: fromAccId,
+        categoryId: transferCatId,
+        typeId: transferTypeId, // isExpenseLike = false, yet direction = 'FROM'
+        amount: 35000,
+        date: new Date('2026-11-19T00:00:00.000Z'),
+        actualDate: null,
+        linkedTransactionId: linkedTxId,
+        direction: 'FROM',
+        taxAmount: 0,
+        taxType: 'NONE',
+        transactionType: 'EXPENSE',
+      })
+      .mockResolvedValueOnce({
+        id: linkedTxId,
+        accountId: toAccId,
+        categoryId: investCatId,
+        typeId: investTypeId,
+        amount: 35000,
+        direction: 'TO',
+      });
+
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const request: any = {
+      user: { sub: userId, organizationId: orgId },
+      params: { id: txId },
+      body: {
+        date: '2026-11-19T00:00:00.000Z',
+        actualDate: null,
+        fromAccountId: fromAccId,
+        toAccountId: toAccId,
+        categoryId: investCatId,
+        typeId: investTypeId,
+        amount: 35000,
+        description: 'ออมทอง',
+        note: '',
+        direction: null,
+      },
+      log: { error: vi.fn() },
+    };
+    const reply = makeReply();
+
+    await updateTransactionHandler(request, reply);
+
+    expect(reply.status).not.toHaveBeenCalledWith(500);
+    // Primary leg MUST stay FROM on fromAccId (with TRANSFER_OUT), linked MUST stay TO on toAccId (with investCatId)
+    expect(tx.transaction.update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: txId },
+        data: expect.objectContaining({
+          accountId: fromAccId,
+          direction: 'FROM',
+          categoryId: transferOutCatId,
+        }),
+      })
+    );
     expect(tx.transaction.update).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ where: { id: linkedTxId } })
+      expect.objectContaining({
+        where: { id: linkedTxId },
+        data: expect.objectContaining({
+          accountId: toAccId,
+          direction: 'TO',
+          categoryId: investCatId,
+        }),
+      })
     );
+  });
+
+  it('Transfer -> Transfer preserves LIABILITY_PAYMENT system category when destination is a LIABILITY account (NEX-98)', async () => {
+    const tx = makeTxClient();
+
+    tx.transaction.findUnique
+      .mockResolvedValueOnce({
+        id: txId,
+        organizationId: orgId,
+        userId,
+        accountId: fromAccId,
+        categoryId: expenseCatId,
+        typeId: expenseTypeId,
+        amount: 10000,
+        date: new Date('2026-12-06T00:00:00.000Z'),
+        actualDate: null,
+        linkedTransactionId: linkedTxId,
+        direction: 'FROM',
+        taxAmount: 0,
+        taxType: 'NONE',
+        transactionType: 'EXPENSE',
+      })
+      .mockResolvedValueOnce({
+        id: linkedTxId,
+        accountId: liabAccId,
+        categoryId: liabPayCatId,
+        typeId: liabPayTypeId,
+        amount: 10000,
+        direction: 'TO',
+      });
+
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const request: any = {
+      user: { sub: userId, organizationId: orgId },
+      params: { id: txId },
+      body: {
+        date: '2026-12-06T00:00:00.000Z',
+        actualDate: null,
+        fromAccountId: fromAccId,
+        toAccountId: liabAccId,
+        categoryId: expenseCatId,
+        typeId: expenseTypeId,
+        amount: 12000,
+        description: 'ชำระบัตร UOB',
+        note: '',
+        direction: null,
+      },
+      log: { error: vi.fn() },
+    };
+    const reply = makeReply();
+
+    await updateTransactionHandler(request, reply);
+
+    expect(reply.status).not.toHaveBeenCalledWith(500);
+    expect(tx.transaction.update).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { id: linkedTxId },
+        data: expect.objectContaining({
+          accountId: liabAccId,
+          categoryId: liabPayCatId,
+          typeId: liabPayTypeId,
+          direction: 'TO',
+        }),
+      })
+    );
+  });
+
+  it('Single Expense -> Transfer Investment puts TRANSFER_OUT on FROM leg and INVESTMENT on TO leg (NEX-98)', async () => {
+    const tx = makeTxClient();
+
+    tx.transaction.findUnique.mockResolvedValueOnce({
+      id: txId,
+      organizationId: orgId,
+      userId,
+      accountId: fromAccId,
+      categoryId: expenseCatId,
+      typeId: expenseTypeId,
+      amount: 10000,
+      date: new Date('2026-11-19T00:00:00.000Z'),
+      actualDate: null,
+      linkedTransactionId: null,
+      direction: 'FROM',
+      taxAmount: 0,
+      taxType: 'NONE',
+      transactionType: 'EXPENSE',
+    });
+
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const request: any = {
+      user: { sub: userId, organizationId: orgId },
+      params: { id: txId },
+      body: {
+        date: '2026-11-19T00:00:00.000Z',
+        actualDate: null,
+        fromAccountId: fromAccId,
+        toAccountId: toAccId,
+        categoryId: investCatId,
+        typeId: investTypeId,
+        amount: 10000,
+        description: 'ออมทอง',
+        note: '',
+        direction: null,
+      },
+      log: { error: vi.fn() },
+    };
+    const reply = makeReply();
+
+    await updateTransactionHandler(request, reply);
+
+    expect(reply.status).not.toHaveBeenCalledWith(500);
+    expect(tx.transaction.update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: txId },
+        data: expect.objectContaining({
+          accountId: fromAccId,
+          categoryId: transferOutCatId,
+          typeId: expenseTypeId,
+          direction: 'FROM',
+        }),
+      })
+    );
+    expect(tx.transaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accountId: toAccId,
+          categoryId: investCatId,
+          typeId: investTypeId,
+          direction: 'TO',
+        }),
+      })
+    );
+  });
+
+  it('deleteTransactionHandler locks rows inside $transaction and returns 404 when already deleted concurrently (NEX-98)', async () => {
+    const tx = makeTxClient();
+    tx.transaction.findUnique.mockResolvedValueOnce(null);
+
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const request: any = {
+      user: { sub: userId, organizationId: orgId },
+      params: { id: txId },
+      log: { error: vi.fn() },
+    };
+    const reply = makeReply();
+
+    await deleteTransactionHandler(request, reply);
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(reply.status).toHaveBeenCalledWith(404);
+    expect(tx.transaction.delete).not.toHaveBeenCalled();
+    expect(tx.asset.upsert).not.toHaveBeenCalled();
+  });
+
+  it('deleteTransactionHandler clears linkedTransactionId before deleting both legs via tx (NEX-98)', async () => {
+    const tx = makeTxClient();
+    tx.transaction.findUnique
+      .mockResolvedValueOnce({
+        id: txId,
+        organizationId: orgId,
+        userId,
+        accountId: fromAccId,
+        categoryId: transferOutCatId,
+        typeId: expenseTypeId,
+        amount: 5000,
+        direction: 'FROM',
+        linkedTransactionId: linkedTxId,
+        loanId: null,
+      })
+      .mockResolvedValueOnce({
+        id: linkedTxId,
+        organizationId: orgId,
+        userId,
+        accountId: toAccId,
+        categoryId: transferInCatId,
+        typeId: incomeTypeId,
+        amount: 5000,
+        direction: 'TO',
+        linkedTransactionId: txId,
+        loanId: null,
+      });
+
+    poisonRootPrismaInsideTx();
+    (prisma.$transaction as any).mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const request: any = {
+      user: { sub: userId, organizationId: orgId },
+      params: { id: txId },
+      log: { error: vi.fn() },
+    };
+    const reply = makeReply();
+
+    await deleteTransactionHandler(request, reply);
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(reply.send).toHaveBeenCalledWith({ message: 'Transaction deleted' });
+    expect(tx.transaction.update).toHaveBeenCalledWith({ where: { id: txId }, data: { linkedTransactionId: null } });
+    expect(tx.transaction.update).toHaveBeenCalledWith({ where: { id: linkedTxId }, data: { linkedTransactionId: null } });
+    expect(tx.transaction.delete).toHaveBeenCalledWith({ where: { id: txId } });
+    expect(tx.transaction.delete).toHaveBeenCalledWith({ where: { id: linkedTxId } });
   });
 });

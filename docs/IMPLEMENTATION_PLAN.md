@@ -357,6 +357,16 @@
 - **Status:** [COMPLETED] ✅
 - **Priority:** Critical
 
+### 🐛 [STORY] NEX-98: Fix transaction update/delete race condition, FROM/TO leg swap, LIABILITY_PAYMENT edit, BALANCE_ADJUSTMENT sign, cross-month edit & Dashboard inactive accounts
+- **Linear:** [NEX-98](https://linear.app/nexstra/issue/NEX-98) (`v3.5.0`, PR pending)
+- **Status:** [COMPLETED] ✅ (pending PR merge & Render deploy)
+- **Sub-Tasks:**
+  - [x] `transaction.controller.ts`: `SELECT ... FOR UPDATE` row lock + read `existing`/`linked` inside `$transaction` in `updateTransactionHandler()` & `deleteTransactionHandler()`; trust `existing.direction` (no leg swap); preserve `LIABILITY_PAYMENT` on edit; fix Transfer↔Single direction/category; attach `linkedTransaction` summary in `listTransactionsHandler()`.
+  - [x] `financial-record.controller.ts`: encode `delta` sign via `direction` (`FROM`/`TO`) in `postBalanceAdjustmentAndGetRecord()`.
+  - [x] `dashboard.controller.ts`: add `isActive: true` filter in `calculateFinancialStats()` (`NEX-BUG-13`).
+  - [x] `transactions/page.tsx`: add synchronous `useRef` + `isSubmitting`/`deletingId` double-submit guards; fix `openEditModal()` to trust `tx.direction` and `tx.linkedTransaction`.
+  - [x] Add API & Web unit tests and verify typecheck + build.
+
 ### 🐛 [STORY] NEX-39: `PUT /transactions/:id` (`updateTransactionHandler`) self-deadlocks and exhausts Prisma connection pool
 - **Linear:** [NEX-39](https://linear.app/nexstra/issue/NEX-39) (`v3.5.0`, PR #47 merged, CI green)
 - **Status:** [COMPLETED] ✅ (pending Render deploy verification)
@@ -459,11 +469,13 @@
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green)
 
-### Immediate focus (`v3.6.0` — `Todo` on Linear)
-1. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
-2. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align slip tests + staging real-slip verify  
-3. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII masking on existing AuditLog middleware  
-4. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — invite email + RBAC AC + E2E verify (not new schema)
+### Immediate focus (`v3.5.0` / `v3.6.0` — `Todo` on Linear)
+1. **[NEX-99](https://linear.app/nexstra/issue/NEX-99)** (`v3.5.0`) — Transactions UX: reorder Category before Description, add Recorded At column, sortable headers, Save & Add Another
+2. **[NEX-100](https://linear.app/nexstra/issue/NEX-100)** (`v3.6.0`) — Master Data: Active/Inactive (Types/Banks), item counts (`_count`), and safe Reassign/Migrate
+3. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
+4. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align slip tests + staging real-slip verify  
+5. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII masking on existing AuditLog middleware  
+6. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — invite email + RBAC AC + E2E verify (not new schema)
 
 ### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
 5. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — reconcile tool — inventory then gap-fill (`v3.6.0`)  

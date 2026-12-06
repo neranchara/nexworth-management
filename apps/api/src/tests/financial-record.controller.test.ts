@@ -86,7 +86,7 @@ describe('NEX-BUG-12 — Liability.amount sign convention', () => {
     });
     await createFinancialRecordHandler(req as any, makeReply() as any);
 
-    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 9059.42, CATEGORY.typeId, null, false, expect.anything());
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 9059.42, CATEGORY.typeId, 'FROM', false, expect.anything());
   });
 
   it('a negative amount entered by the user is normalized to positive (Math.abs) before computing the delta', async () => {
@@ -97,7 +97,7 @@ describe('NEX-BUG-12 — Liability.amount sign convention', () => {
     });
     await createFinancialRecordHandler(req as any, makeReply() as any);
 
-    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 7000, CATEGORY.typeId, null, false, expect.anything());
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 7000, CATEGORY.typeId, 'FROM', false, expect.anything());
   });
 });
 
@@ -115,14 +115,15 @@ describe('NEX-FEAT-12 — balance edits post a real Transaction via the ledger',
     });
     await createFinancialRecordHandler(req as any, makeReply() as any);
 
-    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 3000, CATEGORY.typeId, null, false, expect.anything());
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 3000, CATEGORY.typeId, 'FROM', false, expect.anything());
     expect(tx.transaction.create).toHaveBeenCalledOnce();
     const created = (tx.transaction.create as any).mock.calls[0][0].data;
     expect(created.amount).toBe(3000); // Math.abs(delta) — always stored positive
+    expect(created.direction).toBe('FROM'); // liability increase -> FROM (+1)
     expect(created.liabilityId ?? null).not.toBeUndefined();
   });
 
-  it('a decrease (paying down) posts a negative delta but a positive stored amount', async () => {
+  it('a decrease (paying down) on LIABILITY encodes sign via direction=TO so ledger & reversal stay accurate (NEX-98)', async () => {
     const tx = makeMockTx(8000);
 
     const req = makeReq({
@@ -131,9 +132,10 @@ describe('NEX-FEAT-12 — balance edits post a real Transaction via the ledger',
     });
     await updateFinancialRecordHandler(req as any, makeReply() as any);
 
-    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, -5000, CATEGORY.typeId, null, false, expect.anything());
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 5000, CATEGORY.typeId, 'TO', false, expect.anything());
     const created = (tx.transaction.create as any).mock.calls[0][0].data;
     expect(created.amount).toBe(5000);
+    expect(created.direction).toBe('TO'); // liability decrease -> TO (-1)
   });
 
   it('no-op edit (delta === 0) does not post a Transaction or call adjustAccountBalance', async () => {
@@ -157,9 +159,27 @@ describe('NEX-FEAT-12 — balance edits post a real Transaction via the ledger',
     });
     await createFinancialRecordHandler(req as any, makeReply() as any);
 
-    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 500, CATEGORY.typeId, null, false, expect.anything());
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 500, CATEGORY.typeId, 'TO', false, expect.anything());
+    const created = (tx.transaction.create as any).mock.calls[0][0].data;
+    expect(created.amount).toBe(500);
+    expect(created.direction).toBe('TO'); // asset increase -> TO (+1)
     expect(tx.asset.findUnique).toHaveBeenCalled();
     expect(tx.liability.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('an ASSET decrease encodes sign via direction=FROM so ledger & deletion reversal match (NEX-98)', async () => {
+    const tx = makeMockTx(10000);
+
+    const req = makeReq({
+      params: { id: `acc-${ACCOUNT_ID}` },
+      body: { amount: 6500, type: 'ASSET', note: 'manual rebase' },
+    });
+    await updateFinancialRecordHandler(req as any, makeReply() as any);
+
+    expect(adjustAccountBalance).toHaveBeenCalledWith(ACCOUNT_ID, 3500, CATEGORY.typeId, 'FROM', false, expect.anything());
+    const created = (tx.transaction.create as any).mock.calls[0][0].data;
+    expect(created.amount).toBe(3500);
+    expect(created.direction).toBe('FROM'); // asset decrease -> FROM (-1)
   });
 
   it('response contract is unchanged: record.amount echoes the raw request amount', async () => {

@@ -62,7 +62,7 @@ describe('Dashboard Controller - getDashboardCockpitHandler', () => {
     // 4. Assertions
     // Verify parallel queries were executed
     expect(prisma.account.findMany).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1' },
+      where: { organizationId: 'org-1', isActive: true },
       include: { asset: true, liability: true }
     });
     expect(prisma.transaction.findMany).toHaveBeenCalled();
