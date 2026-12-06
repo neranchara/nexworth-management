@@ -1,0 +1,336 @@
+/**
+ * Integration Tests: Dashboard Cockpit & Stats Period Filters + Historical Balances (NEX-103)
+ *
+ * Full-stack HTTP -> Fastify -> Controller -> Real PostgreSQL -> Historical Balance & KPI Verification.
+ * Non-destructive: creates an isolated test organization in beforeAll and cleans it up in afterAll.
+ *
+ * Run: npx vitest run src/tests/dashboard.integration.test.ts
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { FastifyInstance } from 'fastify';
+import jsonwebtoken from 'jsonwebtoken';
+import { buildServer } from '../server';
+import { prisma } from '../lib/prisma';
+import { config } from '../config';
+
+describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (NEX-103)', () => {
+  let server: FastifyInstance;
+  let token: string;
+  let orgId: string;
+  let userId: string;
+
+  let accCashflow1Id: string;
+  let accCashflow2Id: string;
+  let accSavingId: string;
+  let accCardId: string;
+
+  let catIncomeId: string;
+  let catExpenseId: string;
+  let catTransferId: string;
+  let typeBalAdjId: string;
+  let catBalAdjId: string;
+
+  const authHeaders = () => ({ authorization: `Bearer ${token}` });
+
+  beforeAll(async () => {
+    server = await buildServer();
+
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+    const org = await prisma.organization.create({
+      data: { name: `DashboardInt Org ${suffix}` },
+    });
+    orgId = org.id;
+
+    const user = await prisma.user.create({
+      data: {
+        email: `dash-int-${suffix}@nexworth.cc`,
+        passwordHash: 'test-hash',
+        organizationId: orgId,
+        liquidityDangerZone: 30000,
+        liquiditySafeZone: 70000,
+      },
+    });
+    userId = user.id;
+
+    const bank = await prisma.bank.create({
+      data: { code: 'KBK', name: 'กสิกร ทดสอบ', color: '#00A950', isActive: true, organizationId: orgId },
+    });
+
+    const [aCf1, aCf2, aSav, aCard] = await Promise.all([
+      prisma.account.create({
+        data: { name: 'กสิกร Cashflow', type: 'CASHFLOW', tag: 'Cashflow', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
+      }),
+      prisma.account.create({
+        data: { name: 'ไทยพาณิชย์ Cashflow', type: 'CASHFLOW', tag: 'Cashflow', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
+      }),
+      prisma.account.create({
+        data: { name: 'ออมสิน สำรองครอบครัว', type: 'SAVING', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
+      }),
+      prisma.account.create({
+        data: { name: 'บัตรเครดิตหลัก', type: 'LIABILITY', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
+      }),
+    ]);
+    accCashflow1Id = aCf1.id;
+    accCashflow2Id = aCf2.id;
+    accSavingId = aSav.id;
+    accCardId = aCard.id;
+
+    // Seed initial opening balances via BALANCE_ADJUSTMENT at 2025-12-31
+    await Promise.all([
+      prisma.asset.create({ data: { accountId: accCashflow1Id, amount: 50000, userId, organizationId: orgId } }),
+      prisma.asset.create({ data: { accountId: accCashflow2Id, amount: 0, userId, organizationId: orgId } }),
+      prisma.asset.create({ data: { accountId: accSavingId, amount: 100000, userId, organizationId: orgId } }),
+      prisma.liability.create({ data: { accountId: accCardId, amount: 20000, userId, organizationId: orgId } }),
+    ]);
+
+    const [tInc, tExp, tTr, tAdj] = await Promise.all([
+      prisma.transactionType.create({
+        data: {
+          name: 'รายรับ', behavior: 'INCOME', organizationId: orgId,
+          defaultDirection: 'INBOUND', isExpenseLike: false, cashflowBucket: 'income',
+          assetMultiplier: 1, liabMultiplier: -1, isActive: true,
+        },
+      }),
+      prisma.transactionType.create({
+        data: {
+          name: 'รายจ่าย', behavior: 'EXPENSE', organizationId: orgId,
+          defaultDirection: 'OUTBOUND', isExpenseLike: true, cashflowBucket: 'expense',
+          assetMultiplier: -1, liabMultiplier: 1, isActive: true,
+        },
+      }),
+      prisma.transactionType.create({
+        data: {
+          name: 'โอนภายใน', behavior: 'INTERNAL_TRANSFER', organizationId: orgId,
+          defaultDirection: 'NEUTRAL', isExpenseLike: false, cashflowBucket: null,
+          assetMultiplier: 1, liabMultiplier: -1, isActive: true,
+        },
+      }),
+      prisma.transactionType.create({
+        data: {
+          name: 'ปรับยอดเปิดบัญชี', behavior: 'BALANCE_ADJUSTMENT', organizationId: orgId,
+          defaultDirection: 'NEUTRAL', isExpenseLike: false, cashflowBucket: null,
+          assetMultiplier: 1, liabMultiplier: 1, isActive: true,
+        },
+      }),
+    ]);
+    typeBalAdjId = tAdj.id;
+
+    const [cInc, cExp, cTr, cAdj] = await Promise.all([
+      prisma.transactionCategory.create({ data: { name: 'เงินเดือน', typeId: tInc.id, organizationId: orgId } }),
+      prisma.transactionCategory.create({ data: { name: 'อาหารและค่าใช้จ่าย', typeId: tExp.id, organizationId: orgId } }),
+      prisma.transactionCategory.create({ data: { name: 'โยกย้ายเงิน', typeId: tTr.id, organizationId: orgId } }),
+      prisma.transactionCategory.create({
+        data: { name: 'ปรับยอดเปิดบัญชี', typeId: tAdj.id, organizationId: orgId, systemKey: 'BALANCE_ADJUSTMENT_SYS' },
+      }),
+    ]);
+    catIncomeId = cInc.id;
+    catExpenseId = cExp.id;
+    catTransferId = cTr.id;
+    catBalAdjId = cAdj.id;
+
+    // Record 2025-12-31 opening BALANCE_ADJUSTMENT ledger rows matching seeded balances
+    await prisma.transaction.createMany({
+      data: [
+        {
+          accountId: accCashflow1Id, typeId: typeBalAdjId, categoryId: catBalAdjId,
+          amount: 50000, direction: null, description: 'ปรับยอดเปิดบัญชี Cashflow',
+          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
+        },
+        {
+          accountId: accSavingId, typeId: typeBalAdjId, categoryId: catBalAdjId,
+          amount: 100000, direction: null, description: 'ปรับยอดเปิดบัญชี Saving',
+          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
+        },
+        {
+          accountId: accCardId, typeId: typeBalAdjId, categoryId: catBalAdjId,
+          amount: 20000, direction: null, description: 'ปรับยอดเปิดบัญชี Card',
+          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
+        },
+      ],
+    });
+
+    token = jsonwebtoken.sign(
+      { sub: userId, email: user.email, organizationId: orgId, orgName: org.name, isSystemAdmin: false },
+      config.jwtSecret
+    );
+
+    // ── Seed 2026 Transactions through real POST /api/v1/transactions ──
+    const postTx = async (payload: Record<string, any>) => {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/api/v1/transactions',
+        headers: authHeaders(),
+        payload,
+      });
+      expect(res.statusCode).toBe(201);
+    };
+
+    // Jan 2026: Salary +40,000, Expense -10,000, Transfer Cashflow1 -> Saving 8,000
+    await postTx({
+      toAccountId: accCashflow1Id,
+      categoryId: catIncomeId,
+      amount: 40000,
+      description: 'เงินเดือน ม.ค.',
+      date: '2026-01-15T10:00:00.000Z',
+    });
+    await postTx({
+      fromAccountId: accCashflow1Id,
+      categoryId: catExpenseId,
+      amount: 10000,
+      description: 'ค่ากิน ม.ค.',
+      date: '2026-01-18T10:00:00.000Z',
+    });
+    await postTx({
+      fromAccountId: accCashflow1Id,
+      toAccountId: accSavingId,
+      categoryId: catTransferId,
+      amount: 8000,
+      description: 'ออมเงิน ม.ค.',
+      date: '2026-01-20T10:00:00.000Z',
+    });
+
+    // May 2026: Salary +60,000 into Cashflow2, Card Expense 15,000, Withdrawal Saving -> Cashflow2 20,000
+    await postTx({
+      toAccountId: accCashflow2Id,
+      categoryId: catIncomeId,
+      amount: 60000,
+      description: 'เงินเดือน พ.ค.',
+      date: '2026-05-05T10:00:00.000Z',
+    });
+    await postTx({
+      fromAccountId: accCardId,
+      categoryId: catExpenseId,
+      amount: 15000,
+      description: 'รูดบัตร พ.ค.',
+      date: '2026-05-08T10:00:00.000Z',
+    });
+    await postTx({
+      fromAccountId: accSavingId,
+      toAccountId: accCashflow2Id,
+      categoryId: catTransferId,
+      amount: 20000,
+      description: 'ถอนสำรอง พ.ค.',
+      date: '2026-05-10T10:00:00.000Z',
+    });
+  }, 30000);
+
+  afterAll(async () => {
+    if (orgId) {
+      await prisma.transaction.deleteMany({ where: { organizationId: orgId } });
+      await prisma.goalAllocation.deleteMany({ where: { goal: { organizationId: orgId } } });
+      await prisma.goal.deleteMany({ where: { organizationId: orgId } });
+      await prisma.monthlyFinancialSnapshot.deleteMany({ where: { organizationId: orgId } });
+      await prisma.asset.deleteMany({ where: { organizationId: orgId } });
+      await prisma.liability.deleteMany({ where: { organizationId: orgId } });
+      await prisma.account.deleteMany({ where: { organizationId: orgId } });
+      await prisma.transactionCategory.deleteMany({ where: { organizationId: orgId } });
+      await prisma.transactionType.deleteMany({ where: { organizationId: orgId } });
+      await prisma.bank.deleteMany({ where: { organizationId: orgId } });
+      await prisma.user.deleteMany({ where: { organizationId: orgId } });
+      await prisma.organization.delete({ where: { id: orgId } });
+    }
+    if (server) await server.close();
+  }, 30000);
+
+  it('2025 Annual rolls back all 2026 transactions and excludes BALANCE_ADJUSTMENT from cashflow', async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/api/v1/dashboard/cockpit?year=2025&month=11&viewMode=annual',
+      headers: authHeaders(),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    expect(body.summary.viewMode).toBe('annual');
+    expect(body.summary.year).toBe(2025);
+    expect(body.summary.totalAssets).toBe(150000);
+    expect(body.summary.totalLiabilities).toBe(20000);
+    expect(body.summary.netWorth).toBe(130000);
+
+    // Cashflow accounts reflect 2025 closing balances
+    const cf1 = body.cashflowAccounts.find((a: any) => a.id === accCashflow1Id);
+    const cf2 = body.cashflowAccounts.find((a: any) => a.id === accCashflow2Id);
+    expect(cf1?.balance).toBe(50000);
+    expect(cf2?.balance).toBe(0);
+
+    // Dec 2025 BALANCE_ADJUSTMENT entries must NOT pollute monthlyCashflow
+    expect(body.monthlyCashflow[11].saving).toBe(0);
+    expect(body.monthlyCashflow[11].debt).toBe(0);
+    expect(body.monthlyCashflow[11].invest).toBe(0);
+    expect(body.monthlyCashflow[11].net).toBe(0);
+    expect(body.summary.emergencyMonths).toBe(0);
+  });
+
+  it('Jan 2026 Monthly rolls back May 2026 transactions and computes Jan-only KPIs', async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/api/v1/dashboard/cockpit?year=2026&month=0&viewMode=monthly',
+      headers: authHeaders(),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    // Jan end: cf1=72,000, cf2=0, saving=108,000 => Assets 180,000, Liab 20,000, NetWorth 160,000
+    expect(body.summary.viewMode).toBe('monthly');
+    expect(body.summary.totalAssets).toBe(180000);
+    expect(body.summary.totalLiabilities).toBe(20000);
+    expect(body.summary.netWorth).toBe(160000);
+
+    // Jan cashflow: income 40k, expense 10k, saving 8k (not double-counted 16k), net 22k
+    expect(body.monthlyCashflow[0].income).toBe(40000);
+    expect(body.monthlyCashflow[0].expense).toBe(10000);
+    expect(body.monthlyCashflow[0].saving).toBe(8000);
+    expect(body.monthlyCashflow[0].net).toBe(22000);
+
+    expect(body.summary.savingRate).toBe(20); // 8,000 / 40,000 = 20%
+    expect(body.summary.emergencyMonths).toBe(18); // 180,000 / 10,000 = 18 months
+  });
+
+  it('May 2026 Monthly updates balances & prevents credit-card expense / saving withdrawal miscounting', async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/api/v1/dashboard/cockpit?year=2026&month=4&viewMode=monthly',
+      headers: authHeaders(),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    // May end: cf1=72,000, cf2=80,000, saving=88,000 => Assets 240,000, Liab 35,000, NetWorth 205,000
+    expect(body.summary.totalAssets).toBe(240000);
+    expect(body.summary.totalLiabilities).toBe(35000);
+    expect(body.summary.netWorth).toBe(205000);
+
+    // May cashflow: income 60k, expense 15k (card), debt 0, saving 0 (withdrawal ignored), net 45k
+    expect(body.monthlyCashflow[4].income).toBe(60000);
+    expect(body.monthlyCashflow[4].expense).toBe(15000);
+    expect(body.monthlyCashflow[4].debt).toBe(0);
+    expect(body.monthlyCashflow[4].saving).toBe(0);
+    expect(body.monthlyCashflow[4].net).toBe(45000);
+
+    expect(body.summary.savingRate).toBe(0);
+    expect(body.summary.emergencyMonths).toBe(16); // 240,000 / 15,000 = 16 months
+  });
+
+  it('2026 Annual switches KPIs to full-year aggregation (distinct from monthly KPIs)', async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/api/v1/dashboard/cockpit?year=2026&month=4&viewMode=annual',
+      headers: authHeaders(),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    expect(body.summary.viewMode).toBe('annual');
+    expect(body.summary.totalAssets).toBe(240000);
+    expect(body.summary.totalLiabilities).toBe(35000);
+    expect(body.summary.netWorth).toBe(205000);
+
+    // Full-year totals: income 100k, expense 25k, saving 8k
+    expect(body.summary.periodIncome).toBe(100000);
+    expect(body.summary.periodExpense).toBe(25000);
+    expect(body.summary.savingRate).toBe(8); // 8,000 / 100,000 = 8.0%
+    // Active expense months = 2 (Jan 10k, May 15k) => avg monthly expense = 12,500 => 240,000 / 12,500 = 19.2
+    expect(body.summary.emergencyMonths).toBe(19.2);
+  });
+});

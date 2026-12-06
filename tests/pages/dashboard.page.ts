@@ -1,0 +1,78 @@
+import { Locator, Page, expect } from '@playwright/test';
+import { BasePage } from './base.page';
+
+export class DashboardPage extends BasePage {
+  readonly addTransactionBtn: Locator;
+  readonly widgetsToggleBtn: Locator;
+  readonly widgetsDropdown: Locator;
+  readonly cashflowStrip: Locator;
+  readonly cashflowList: Locator;
+  readonly yearSelect: Locator;
+  readonly annualBtn: Locator;
+  readonly monthlyBtn: Locator;
+  readonly monthSelect: Locator;
+  readonly netWorthValue: Locator;
+  readonly assetsValue: Locator;
+  readonly liabilitiesValue: Locator;
+  readonly savingRateValue: Locator;
+  readonly emergencyFundValue: Locator;
+  readonly velocityCard: Locator;
+  readonly radarCard: Locator;
+
+  constructor(page: Page) {
+    super(page);
+    this.addTransactionBtn = page.getByTestId('add-transaction-btn');
+    this.widgetsToggleBtn = page.getByTestId('dashboard-widgets-btn-toggle');
+    this.widgetsDropdown = page.getByTestId('dashboard-widgets-menu-dropdown');
+    this.cashflowStrip = page.getByTestId('dashboard-cashflow-strip-container');
+    this.cashflowList = page.getByTestId('dashboard-cashflow-list-accounts');
+    this.yearSelect = page.getByTestId('dashboard-filter-select-year');
+    this.annualBtn = page.getByTestId('dashboard-filter-btn-annual');
+    this.monthlyBtn = page.getByTestId('dashboard-filter-btn-monthly');
+    this.monthSelect = page.getByTestId('dashboard-filter-select-month');
+    this.netWorthValue = page.getByTestId('dashboard-metric-value-networth');
+    this.assetsValue = page.getByTestId('dashboard-metric-value-assets');
+    this.liabilitiesValue = page.getByTestId('dashboard-metric-value-liabilities');
+    this.savingRateValue = page.getByTestId('dashboard-kpi-card-saving-value');
+    this.emergencyFundValue = page.getByTestId('dashboard-kpi-card-emergency-value');
+    this.velocityCard = page.getByTestId('cockpit-velocity-card');
+    this.radarCard = page.getByTestId('cockpit-radar-card');
+  }
+
+  async goto() {
+    await this.navigateTo('/dashboard');
+    await expect(this.netWorthValue).toBeVisible({ timeout: 20000 });
+  }
+
+  widgetOptionBtn(key: 'radar' | 'velocity' | 'allocation' | 'goals'): Locator {
+    return this.page.getByTestId(`dashboard-widgets-btn-${key}`);
+  }
+
+  async selectYear(year: number) {
+    const responsePromise = this.page.waitForResponse(
+      res => res.url().includes('/api/v1/dashboard/cockpit') && res.url().includes(`year=${year}`) && res.status() === 200
+    );
+    await this.yearSelect.selectOption(String(year));
+    await responsePromise;
+  }
+
+  async selectViewMode(mode: 'annual' | 'monthly') {
+    const responsePromise = this.page.waitForResponse(
+      res => res.url().includes('/api/v1/dashboard/cockpit') && res.url().includes(`viewMode=${mode}`) && res.status() === 200
+    );
+    if (mode === 'annual') {
+      await this.annualBtn.click();
+    } else {
+      await this.monthlyBtn.click();
+    }
+    await responsePromise;
+  }
+
+  async selectMonth(monthIndex: number) {
+    const responsePromise = this.page.waitForResponse(
+      res => res.url().includes('/api/v1/dashboard/cockpit') && res.url().includes(`month=${monthIndex}`) && res.status() === 200
+    );
+    await this.monthSelect.selectOption(String(monthIndex));
+    await responsePromise;
+  }
+}

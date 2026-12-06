@@ -12,6 +12,7 @@ interface KpiCardProps {
   status: KpiStatus;
   icon: React.ReactNode;
   higherIsBetter?: boolean;
+  testId?: string;
 }
 
 const STATUS = {
@@ -26,11 +27,13 @@ const TREND_ICON = {
   danger:  <TrendingDown size={10} />,
 };
 
-export default function KpiCard({ label, value, target, status, icon, higherIsBetter = true }: KpiCardProps) {
+export default function KpiCard({ label, value, target, status, icon, higherIsBetter = true, testId }: KpiCardProps) {
   const s = STATUS[status];
 
   return (
-    <div className={clsx(
+    <div
+      data-testid={testId}
+      className={clsx(
       'p-4 rounded-[1.25rem] border flex flex-col gap-3 bg-navy/40 backdrop-blur-xl transition-all hover:bg-navy/60',
       s.border
     )}>
@@ -46,7 +49,7 @@ export default function KpiCard({ label, value, target, status, icon, higherIsBe
 
       <div>
         <p className="text-[9px] font-black text-slate uppercase tracking-widest mb-1">{label}</p>
-        <p className={clsx('text-2xl font-black tracking-tighter', s.text)}>{value}</p>
+        <p data-testid={testId ? `${testId}-value` : undefined} className={clsx('text-2xl font-black tracking-tighter', s.text)}>{value}</p>
       </div>
 
       <p className="text-[9px] text-slate font-bold">{target}</p>

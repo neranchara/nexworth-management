@@ -1,54 +1,43 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextIntlClientProvider } from 'next-intl';
+import thMessages from '../../messages/th.json';
 import DashboardCockpit from '@/features/dashboard-overview/DashboardCockpit';
-import api from '@/lib/api';
 
-// Mock API
-vi.mock('@/lib/api', () => ({
-  default: {
-    get: vi.fn(),
-    post: vi.fn(),
-  },
-}));
+const renderCockpit = () =>
+  render(
+    <NextIntlClientProvider locale="th" messages={thMessages}>
+      <DashboardCockpit />
+    </NextIntlClientProvider>
+  );
 
-// Mock Stores
+const mockFetchDashboardData = vi.fn();
+const mockSetFilters = vi.fn();
+const mockSetViewMode = vi.fn();
+const mockSetWidgetConfig = vi.fn();
+
+let mockStoreState: any;
+
 vi.mock('@/store/dashboardStore', () => ({
   WIDGET_LIST: [
-    { key: 'velocity', label: 'Financial Velocity' },
+    { key: 'radar', label: 'Health Radar' },
+    { key: 'velocity', label: 'Performance Velocity' },
     { key: 'allocation', label: 'Asset Allocation' },
-    { key: 'goals', label: 'Goal Progress' },
-    { key: 'radar', label: 'Health Radar' }
+    { key: 'goals', label: 'Financial Goals' },
   ],
-  useDashboardStore: () => ({
-    stats: {
-      summary: { netWorth: 1000000, totalAssets: 1200000, totalLiabilities: 200000 },
-      health: { score: 85, scores: { saving: 20, emergency: 25, debt: 20, investment: 20 } },
-      monthlyCashflow: [],
-      assetsByAccount: [],
-      goalTracking: []
-    },
-    isLoading: false,
-    fetchDashboardData: vi.fn(),
-    selectedYear: 2026,
-    selectedMonth: 4,
-    setFilters: vi.fn(),
-    widgetConfig: { velocity: true, allocation: true, goals: true, radar: true },
-    setWidgetConfig: vi.fn()
-  }),
+  useDashboardStore: () => mockStoreState,
 }));
 
 vi.mock('@/store/authStore', () => ({
   useAuthStore: () => ({
-    user: { id: 'usr-1', email: 'test@example.com' }
+    user: { id: 'usr-1', email: 'test@example.com' },
   }),
 }));
 
-// Mock dynamic components
 vi.mock('next/dynamic', () => ({
-  default: (importFn: any) => {
+  default: () => {
     return ({ children, isOpen, title }: any) => {
       if (isOpen !== undefined) {
-        // Assume it's GlassModal
         return isOpen ? (
           <div data-testid="mock-modal">
             <h1>{title}</h1>
@@ -61,88 +50,122 @@ vi.mock('next/dynamic', () => ({
   },
 }));
 
-describe('DashboardCockpit - Transaction Validation', () => {
+describe('DashboardCockpit - Header Cleanup, Widgets Gear, Cashflow Strip & Period Filters (NEX-103)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (api.get as any).mockImplementation((url: string) => {
-      if (url === '/accounts') return Promise.resolve({ data: { accounts: [{ id: 'acc-1', name: 'KBank' }] } });
-      if (url === '/categories') return Promise.resolve({ data: { categories: [{ id: 'cat-1', name: 'Food' }] } });
-      return Promise.resolve({ data: {} });
-    });
-    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    mockStoreState = {
+      stats: {
+        summary: {
+          viewMode: 'annual',
+          year: 2026,
+          month: 11,
+          netWorth: 235171.77,
+          totalAssets: 290785.17,
+          totalLiabilities: 55613.4,
+          monthlyIncome: 50000,
+          monthlyExpense: 20000,
+          periodIncome: 500000,
+          periodExpense: 200000,
+          savingRate: 18.5,
+          investmentRatio: 42.3,
+          debtRatio: 19.1,
+          emergencyMonths: 9.9,
+          cashflowStatus: 'DANGER',
+          liquidityDangerZone: 30000,
+          liquiditySafeZone: 70000,
+        },
+        health: { score: 85, scores: { saving: 20, emergency: 25, debt: 20, investment: 20 } },
+        monthlyCashflow: [],
+        assetsByAccount: [{ id: 'a1', name: 'ออมทอง', balance: 119500 }],
+        cashflowAccounts: [
+          { id: 'cf-1', name: 'กสิกร Cashflow', balance: 484.7, status: 'DANGER' },
+          { id: 'cf-2', name: 'ไทยพาณิชย์ Cashflow', balance: 1426.2, status: 'DANGER' },
+          { id: 'cf-3', name: 'กรุงเทพ Cashflow', balance: 2295, status: 'DANGER' },
+        ],
+        goalTracking: [],
+      },
+      isLoading: false,
+      fetchDashboardData: mockFetchDashboardData,
+      selectedYear: 2026,
+      selectedMonth: 11,
+      viewMode: 'annual' as const,
+      setFilters: mockSetFilters,
+      setViewMode: mockSetViewMode,
+      widgetConfig: { velocity: true, allocation: true, goals: true, radar: true },
+      setWidgetConfig: mockSetWidgetConfig,
+    };
   });
 
-  it('shows alert when amount is missing', async () => {
-    render(<DashboardCockpit />);
-    
-    // Open Modal
-    fireEvent.click(screen.getByTestId('add-transaction-btn'));
-    
-    // Wait for meta data and modal
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/accounts'));
-    
-    // Click Save without amount
-    fireEvent.click(screen.getByTestId('transactions-submit-btn'));
-    
-    expect(window.alert).toHaveBeenCalledWith('โปรดระบุจำนวนเงินและเลือกบัญชี');
+  it('does NOT render the removed Add Transaction button', () => {
+    renderCockpit();
+    expect(screen.queryByTestId('add-transaction-btn')).toBeNull();
   });
 
-  it('shows alert when toAccountId is missing for transfers', async () => {
-    render(<DashboardCockpit />);
-    
-    fireEvent.click(screen.getByTestId('add-transaction-btn'));
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/accounts'));
-    
-    // Switch to Transfer
-    fireEvent.click(screen.getByText('TRANSFER'));
-    
-    // Set amount
-    const amountInput = screen.getByPlaceholderText('0.00');
-    fireEvent.change(amountInput, { target: { value: '500' } });
-    
-    // Click Save (toAccountId is empty by default)
-    fireEvent.click(screen.getByTestId('transactions-submit-btn'));
-    
-    expect(window.alert).toHaveBeenCalledWith('โปรดเลือกบัญชีปลายทาง');
+  it('renders compact Gear icon for widget configuration without text label and toggles dropdown', () => {
+    renderCockpit();
+
+    const gearBtn = screen.getByTestId('dashboard-widgets-btn-toggle');
+    expect(gearBtn.textContent?.trim()).toBe('');
+    expect(screen.queryByTestId('dashboard-widgets-menu-dropdown')).toBeNull();
+
+    fireEvent.click(gearBtn);
+    expect(screen.getByTestId('dashboard-widgets-menu-dropdown')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('dashboard-widgets-btn-radar'));
+    expect(mockSetWidgetConfig).toHaveBeenCalledWith('radar', false);
   });
 
-  it('submits correctly when all fields are present', async () => {
-    (api.post as any).mockResolvedValue({ data: { success: true } });
-    
-    render(<DashboardCockpit />);
-    
-    fireEvent.click(screen.getByTestId('add-transaction-btn'));
-    // Wait for meta data to be fetched and state to be updated
-    await waitFor(() => {
-      expect(screen.getByDisplayValue(/KBank/i)).toBeInTheDocument();
-      expect(screen.getByDisplayValue(/Food/i)).toBeInTheDocument();
-    });
-    
-    // Fill amount
-    // 1. Enter amount
-    const amountInput = screen.getByTestId('transactions-amount-input');
-    fireEvent.change(amountInput, { target: { value: '150' } });
+  it('renders full non-scrolling Cashflow accounts strip with complete names and balances', () => {
+    renderCockpit();
 
-    // 2. Select Account (ensure it's selected)
-    const accountSelect = screen.getByTestId('transactions-account-select');
-    fireEvent.change(accountSelect, { target: { value: 'acc-1' } });
+    const strip = screen.getByTestId('dashboard-cashflow-strip-container');
+    expect(strip).toBeDefined();
+    expect(screen.getByText('กสิกร Cashflow')).toBeDefined();
+    expect(screen.getByText('ไทยพาณิชย์ Cashflow')).toBeDefined();
+    expect(screen.getByText('กรุงเทพ Cashflow')).toBeDefined();
+    expect(screen.getByTestId('dashboard-cashflow-list-accounts').className).toContain('flex-wrap');
+  });
 
-    // 3. Select Category (ensure it's selected)
-    const categorySelect = screen.getByTestId('transactions-category-select');
-    fireEvent.change(categorySelect, { target: { value: 'cat-1' } });
+  it('fetches dashboard data with year, month, and viewMode and updates filters interactively', () => {
+    renderCockpit();
 
-    // 4. Click Submit
-    const submitBtn = screen.getByTestId('transactions-submit-btn');
-    fireEvent.click(submitBtn);
+    expect(mockFetchDashboardData).toHaveBeenCalledWith(2026, 11, 'annual');
 
-    // Assert API call
-    await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/transactions', expect.objectContaining({
-        amount: 150,
-        accountId: 'acc-1',
-        categoryId: 'cat-1',
-        type: 'EXPENSE'
-      }));
-    });
+    // Month dropdown hidden in annual mode
+    expect(screen.queryByTestId('dashboard-filter-select-month')).toBeNull();
+
+    // Switch year to 2025
+    fireEvent.change(screen.getByTestId('dashboard-filter-select-year'), { target: { value: '2025' } });
+    expect(mockSetFilters).toHaveBeenCalledWith(2025, 11);
+
+    // Switch viewMode to monthly (must NOT reset month via setFilters)
+    fireEvent.click(screen.getByTestId('dashboard-filter-btn-monthly'));
+    expect(mockSetViewMode).toHaveBeenCalledWith('monthly');
+  });
+
+  it('renders month selector in monthly mode and updates month filter', () => {
+    mockStoreState.viewMode = 'monthly';
+    mockStoreState.selectedMonth = 4; // May
+    renderCockpit();
+
+    expect(mockFetchDashboardData).toHaveBeenCalledWith(2026, 4, 'monthly');
+
+    const monthSelect = screen.getByTestId('dashboard-filter-select-month');
+    expect(monthSelect).toBeDefined();
+
+    fireEvent.change(monthSelect, { target: { value: '0' } });
+    expect(mockSetFilters).toHaveBeenCalledWith(2026, 0);
+  });
+
+  it('displays core metrics and KPI values with data-testids', () => {
+    renderCockpit();
+
+    expect(screen.getByTestId('dashboard-metric-value-networth').textContent).toContain('235,171.77');
+    expect(screen.getByTestId('dashboard-metric-value-assets').textContent).toContain('290,785.17');
+    expect(screen.getByTestId('dashboard-metric-value-liabilities').textContent).toContain('55,613.4');
+    expect(screen.getByTestId('dashboard-kpi-card-saving-value').textContent).toBe('18.5%');
+    expect(screen.getByTestId('dashboard-kpi-card-investment-value').textContent).toBe('42.3%');
+    expect(screen.getByTestId('dashboard-kpi-card-debt-value').textContent).toBe('19.1%');
+    expect(screen.getByTestId('dashboard-kpi-card-emergency-value').textContent).toContain('9.9');
   });
 });
