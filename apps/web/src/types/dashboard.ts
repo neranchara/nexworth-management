@@ -20,12 +20,22 @@ export interface GoalTracking {
 
 export interface Stats {
   summary: {
+    viewMode?: 'annual' | 'monthly';
+    year?: number;
+    month?: number;
+    isHistorical?: boolean;
     totalAssets: number;
     totalGoalAssets: number;
     totalLiabilities: number;
     netWorth: number;
     monthlyIncome: number;
     monthlyExpense: number;
+    periodIncome?: number;
+    periodExpense?: number;
+    periodSaving?: number;
+    periodGoalSaving?: number;
+    periodInvest?: number;
+    periodDebt?: number;
     liquidityDangerZone: number;
     liquiditySafeZone: number;
     benchmarks?: {

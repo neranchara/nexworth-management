@@ -36,9 +36,15 @@ interface VelocityChartProps {
     invest: number;
     net: number;
   }[];
+  highlightedMonth?: number | null;
 }
 
-export default function VelocityChart({ data }: VelocityChartProps) {
+export default function VelocityChart({ data, highlightedMonth = null }: VelocityChartProps) {
+  const barColors = (activeColor: string, dimmedColor: string) =>
+    highlightedMonth === null || highlightedMonth === undefined
+      ? activeColor
+      : data.map((_, idx) => (idx === highlightedMonth ? activeColor : dimmedColor));
+
   const chartData = {
     labels: data.map(d => d.month),
     datasets: [
@@ -46,7 +52,7 @@ export default function VelocityChart({ data }: VelocityChartProps) {
         type: 'bar' as const,
         label: 'Income',
         data: data.map(d => d.income),
-        backgroundColor: '#50C878',
+        backgroundColor: barColors('#50C878', 'rgba(80, 200, 120, 0.25)'),
         borderRadius: 4,
         barPercentage: 0.6,
       },
@@ -54,7 +60,7 @@ export default function VelocityChart({ data }: VelocityChartProps) {
         type: 'bar' as const,
         label: 'Expense',
         data: data.map(d => d.expense),
-        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+        backgroundColor: barColors('rgba(255, 255, 255, 0.22)', 'rgba(255, 255, 255, 0.05)'),
         borderRadius: 4,
         barPercentage: 0.6,
       },
@@ -62,7 +68,7 @@ export default function VelocityChart({ data }: VelocityChartProps) {
         type: 'bar' as const,
         label: 'Saving',
         data: data.map(d => d.saving),
-        backgroundColor: '#60A5FA', // blue-400
+        backgroundColor: barColors('#60A5FA', 'rgba(96, 165, 250, 0.25)'), // blue-400
         borderRadius: 4,
         barPercentage: 0.6,
       },
@@ -70,7 +76,7 @@ export default function VelocityChart({ data }: VelocityChartProps) {
         type: 'bar' as const,
         label: 'Investment',
         data: data.map(d => d.invest),
-        backgroundColor: '#A78BFA', // purple-400
+        backgroundColor: barColors('#A78BFA', 'rgba(167, 139, 250, 0.25)'), // purple-400
         borderRadius: 4,
         barPercentage: 0.6,
       },

@@ -1,10 +1,32 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import api from '@/lib/api';
+
+vi.mock('@/lib/api', () => ({
+  default: {
+    get: vi.fn(),
+  },
+}));
 
 // ─────────────────────────────────────────────
 // P1 — Dashboard Store: localStorage persistence
 // Tests that viewMode, selectedYear, widgetConfig
 // are saved and restored correctly from localStorage
 // ─────────────────────────────────────────────
+
+const storageMap = new Map<string, string>();
+const mockLocalStorage: Storage = {
+  get length() { return storageMap.size; },
+  clear: () => storageMap.clear(),
+  getItem: (key: string) => storageMap.get(key) ?? null,
+  key: (index: number) => Array.from(storageMap.keys())[index] ?? null,
+  removeItem: (key: string) => { storageMap.delete(key); },
+  setItem: (key: string, value: string) => { storageMap.set(key, String(value)); },
+};
+Object.defineProperty(globalThis, 'localStorage', {
+  value: mockLocalStorage,
+  configurable: true,
+  writable: true,
+});
 
 // Reset Zustand store between tests by clearing localStorage and module cache
 const LS_VIEW_MODE   = 'dashboardViewMode';
@@ -135,5 +157,19 @@ describe('P1 — restore state from localStorage on load', () => {
     const merged = { radar: true, velocity: true, allocation: true, goals: true, ...stored };
     expect(merged.radar).toBe(false);
     expect(merged.velocity).toBe(true);
+  });
+});
+
+describe('NEX-103 — fetchDashboardData sends year, month, and viewMode', () => {
+  it('passes viewMode to /dashboard/cockpit query params', async () => {
+    (api.get as any).mockResolvedValue({ data: { summary: { netWorth: 123 } } });
+    const { useDashboardStore } = await import('@/store/dashboardStore');
+    useDashboardStore.setState({ selectedYear: 2025, selectedMonth: 3, viewMode: 'monthly' });
+
+    await useDashboardStore.getState().fetchDashboardData();
+
+    expect(api.get).toHaveBeenCalledWith('/dashboard/cockpit', {
+      params: { year: 2025, month: 3, viewMode: 'monthly' },
+    });
   });
 });

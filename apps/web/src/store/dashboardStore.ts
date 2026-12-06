@@ -65,7 +65,7 @@ interface DashboardState {
   // Widget visibility config
   widgetConfig: Record<WidgetKey, boolean>;
 
-  fetchDashboardData: (year?: number, month?: number) => Promise<void>;
+  fetchDashboardData: (year?: number, month?: number, viewMode?: ViewMode) => Promise<void>;
   setFilters: (year: number, month: number) => void;
   setViewMode: (mode: ViewMode) => void;
   setWidgetConfig: (key: WidgetKey, visible: boolean) => void;
@@ -105,15 +105,16 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     } catch {}
   },
 
-  fetchDashboardData: async (year, month) => {
+  fetchDashboardData: async (year, month, viewMode) => {
     const targetYear = year ?? get().selectedYear;
     const targetMonth = month ?? get().selectedMonth;
+    const targetViewMode = viewMode ?? get().viewMode;
 
     set({ isLoading: true, error: null });
 
     try {
       const response = await api.get<Stats>('/dashboard/cockpit', {
-        params: { year: targetYear, month: targetMonth }
+        params: { year: targetYear, month: targetMonth, viewMode: targetViewMode }
       });
 
       set({
