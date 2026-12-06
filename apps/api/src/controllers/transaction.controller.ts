@@ -4,7 +4,24 @@ import { z } from 'zod';
 import { validateTransactionDate } from '../lib/utils';
 import { SYSTEM_CATEGORY_KEYS, BEHAVIOR_METADATA, getAssetMultiplier } from '../constants/transactionConfig.js';
 
+const DEFAULT_SYSTEM_TYPE_NAMES: Record<string, string> = {
+  INCOME: 'รายรับ',
+  EXPENSE: 'รายจ่าย',
+  SAVING: 'ออม',
+  INVESTMENT: 'ลงทุน',
+  INTERNAL_TRANSFER: 'โอนภายใน',
+  DEBT: 'หนี้',
+  LOAN_BORROW: 'ยืมเงินภายใน',
+  LOAN_REPAY: 'คืนเงินภายใน',
+  LEND_OUT: 'ให้ยืมเงิน',
+  LEND_REPAY: 'รับเงินคืน',
+  GOAL_SAVING: 'เงินมีเป้าหมาย',
+  LIABILITY_PAYMENT: 'ชำระหนี้บัตรเครดิต',
+  BALANCE_ADJUSTMENT: 'ปรับยอดเปิดบัญชี',
+};
+
 // Auto-heal helper: lookup system category by systemKey first, fall back to name, then create
+// (including auto-creating the org's TransactionType if missing — e.g. newly added behaviors on existing orgs)
 export async function getSystemCategory(db: any, systemKey: string, fallbackName: string, behavior: string, orgId: string) {
   let cat = await db.transactionCategory.findFirst({
     where: { systemKey, organizationId: orgId },
@@ -19,7 +36,31 @@ export async function getSystemCategory(db: any, systemKey: string, fallbackName
   }
   if (!cat) {
     let type = await db.transactionType.findFirst({ where: { organizationId: orgId, behavior } });
-    if (!type) type = await db.transactionType.findFirst({ where: { behavior } });
+    if (!type) {
+      const meta = BEHAVIOR_METADATA[behavior];
+      if (meta) {
+        let typeName = DEFAULT_SYSTEM_TYPE_NAMES[behavior] || fallbackName;
+        const nameConflict = await db.transactionType.findFirst({
+          where: { organizationId: orgId, name: typeName }
+        });
+        if (nameConflict) {
+          typeName = `${typeName} (${behavior})`;
+        }
+        type = await db.transactionType.create({
+          data: {
+            name: typeName,
+            behavior,
+            organizationId: orgId,
+            defaultDirection: meta.defaultDirection,
+            isExpenseLike: meta.isExpenseLike,
+            cashflowBucket: meta.cashflowBucket,
+            assetMultiplier: meta.assetMultiplier,
+            liabMultiplier: meta.liabMultiplier,
+            isActive: true,
+          }
+        });
+      }
+    }
     if (type) {
       cat = await db.transactionCategory.create({
         data: { name: fallbackName, organizationId: orgId, typeId: type.id, systemKey, isActive: true },

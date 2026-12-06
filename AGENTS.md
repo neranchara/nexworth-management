@@ -42,7 +42,7 @@ Tiny safe edits (typo / docs / one-line rule) may commit directly on `main` afte
 - Ask permission before changing existing functions, parameters, or doing refactors (`.cursorrules` #1–3).
 - No Prisma mock data; tests use **staging DB** (#4–5, #9).
 - After fixes: no red-line errors; add/run tests for new logic (#6–8).
-- Task tracking in `docs/IMPLEMENTATION_PLAN.md` + `docs/jira-cards/` (#10).
+- Task tracking in **Linear** (`https://linear.app/nexstra/project/nexworth-e592eb9b83b5/issues`, Team `Nextra` / Project `Nexworth`) + sync summary in `docs/IMPLEMENTATION_PLAN.md` (#10; `docs/jira-cards/` is archive only).
 - UI: every interactive element needs `data-testid` in format `[module]-[feature]-[elementtype]-[xxx]` (#11).
 
 ## Claude Code

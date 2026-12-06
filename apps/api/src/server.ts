@@ -198,6 +198,10 @@ const runSchemaMigrations = async () => {
   // TransactionBehavior enum: add LEND_OUT + LEND_REPAY values
   await run(`ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS 'LEND_OUT'`);
   await run(`ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS 'LEND_REPAY'`);
+  // NEX-BUG-19: LIABILITY_PAYMENT (NEX-FEAT-09) + BALANCE_ADJUSTMENT (NEX-FEAT-12) were pushed
+  // to staging only via `prisma db push`, leaving production's TransactionBehavior enum without them.
+  await run(`ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS 'LIABILITY_PAYMENT'`);
+  await run(`ALTER TYPE "TransactionBehavior" ADD VALUE IF NOT EXISTS 'BALANCE_ADJUSTMENT'`);
 
   // New FeatureFlag table
   await run(`CREATE TABLE IF NOT EXISTS "FeatureFlag" (

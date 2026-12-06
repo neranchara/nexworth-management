@@ -14,18 +14,19 @@ Do **not** use `develop` or `release/*`. Source of truth: `docs/standards/Develo
 
 Tiny safe edits (typo / docs / one-line rule) may commit on `main` after pull.
 
-## Task Tracking (Jira-style, MANDATORY)
+## Task Tracking (Linear, MANDATORY)
 
-This repo tracks work like Jira, in-repo:
+This repo tracks work in **Linear** (migrated from Jira):
 
-- **Board**: `docs/IMPLEMENTATION_PLAN.md` — Epic → Story → Sub-task, with checkboxes and a Status badge (`[PLANNED] 📅` / `[COMPLETED] ✅`)
-- **Cards**: `docs/jira-cards/<TICKET-ID>.md` — one file per ticket (Status/Priority/Assignee/Epic/Description/Acceptance Criteria/Technical Notes)
+- **Primary Source of Truth (Linear)**: [Nexworth Project Issues](https://linear.app/nexstra/project/nexworth-e592eb9b83b5/issues) — Team `Nextra` (`NEX`), Project `Nexworth` (`P-NEX-2`)
+- **In-repo Board Summary**: `docs/IMPLEMENTATION_PLAN.md` — keep synced with Linear issue IDs (`NEX-xx`)
+- **Archive**: `docs/jira-cards/` is legacy archive only — do **not** create new cards in Jira or `docs/jira-cards/`.
 
 Before implementing anything (feature, fix, or refactor):
 
-1. Add or update the relevant Epic/Story/Sub-task in `docs/IMPLEMENTATION_PLAN.md`, and create a `docs/jira-cards/<TICKET-ID>.md` card. Pick the next TICKET-ID after the highest one already in `IMPLEMENTATION_PLAN.md` (e.g. `NEX-FEAT-xx`, `NEX-BUG-xx`).
-2. Tick `[x]` on each sub-task the moment it's actually done — not batched at the end.
-3. When the Story is fully done, set Status to `[COMPLETED] ✅` in both the board and the jira-card, and fill in Technical Notes (files touched, migrations run, tests added).
+1. Create or update the issue in **Linear** (Team `Nextra`, Project `Nexworth`) with clear description, labels (`Bug`/`Feature`/`Improvement`), priority, and Acceptance Criteria checkboxes, and reference its `NEX-xx` ID in `docs/IMPLEMENTATION_PLAN.md`.
+2. Move the Linear issue to `In Progress` and tick `[x]` on each sub-task/AC the moment it's actually done — not batched at the end.
+3. When done, update the Linear issue (`Done`, or keep `In Progress` if pending prod verify) with Technical Notes (files touched, migrations run, tests added, PR link) and update `docs/IMPLEMENTATION_PLAN.md`.
 
 This applies to every agent/subagent that writes code in this repo — never skip it, even for small changes.
 
