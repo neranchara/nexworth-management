@@ -151,9 +151,12 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     });
 
     token = jsonwebtoken.sign(
-      { sub: userId, email: user.email, organizationId: orgId, orgName: org.name, isSystemAdmin: false },
+      { sub: userId, email: user.email, role: 'Admin', organizationId: orgId, orgName: org.name, isSystemAdmin: false },
       config.jwtSecret
     );
+    await prisma.session.create({
+      data: { userId, token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    });
 
     // ── Seed 2026 Transactions through real POST /api/v1/transactions ──
     const postTx = async (payload: Record<string, any>) => {
@@ -216,17 +219,21 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
   }, 30000);
 
   afterAll(async () => {
+    await new Promise(res => setTimeout(res, 150));
     if (orgId) {
+      await prisma.transaction.updateMany({ where: { organizationId: orgId }, data: { linkedTransactionId: null } });
       await prisma.transaction.deleteMany({ where: { organizationId: orgId } });
       await prisma.goalAllocation.deleteMany({ where: { goal: { organizationId: orgId } } });
       await prisma.goal.deleteMany({ where: { organizationId: orgId } });
       await prisma.monthlyFinancialSnapshot.deleteMany({ where: { organizationId: orgId } });
+      await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
       await prisma.asset.deleteMany({ where: { organizationId: orgId } });
       await prisma.liability.deleteMany({ where: { organizationId: orgId } });
       await prisma.account.deleteMany({ where: { organizationId: orgId } });
       await prisma.transactionCategory.deleteMany({ where: { organizationId: orgId } });
       await prisma.transactionType.deleteMany({ where: { organizationId: orgId } });
       await prisma.bank.deleteMany({ where: { organizationId: orgId } });
+      await prisma.session.deleteMany({ where: { userId } });
       await prisma.user.deleteMany({ where: { organizationId: orgId } });
       await prisma.organization.delete({ where: { id: orgId } });
     }

@@ -69,10 +69,12 @@ export class DashboardPage extends BasePage {
   }
 
   async selectMonth(monthIndex: number) {
+    const target = String(monthIndex);
+    if ((await this.monthSelect.inputValue()) === target) return;
     const responsePromise = this.page.waitForResponse(
       res => res.url().includes('/api/v1/dashboard/cockpit') && res.url().includes(`month=${monthIndex}`) && res.status() === 200
     );
-    await this.monthSelect.selectOption(String(monthIndex));
+    await this.monthSelect.selectOption(target);
     await responsePromise;
   }
 }
