@@ -1,8 +1,8 @@
-# Nexworth Master Implementation Board (Jira-Sync)
+# Nexworth Master Implementation Board (Linear-Sync)
 
 > [!IMPORTANT]
-> **Primary Source of Truth (Jira):** [nexworthnextgen.atlassian.net](https://nexworthnextgen.atlassian.net/jira/software/projects/KAN/boards/2/timeline)  
-> **In-repo agent sync (this file):** Every coding agent (Cursor / Claude / Codex / Copilot / etc.) MUST treat statuses below as the shared board. Do **not** re-implement stories marked `[DONE IN CODE]` or invent `develop` branches (see Solo Simplified Git Flow).
+> **Primary Source of Truth (Linear):** [linear.app/nexstra/project/nexworth-e592eb9b83b5/issues](https://linear.app/nexstra/project/nexworth-e592eb9b83b5/issues) (Team `Nextra`, Project `Nexworth` — migrated from Jira)  
+> **In-repo agent sync (this file):** Every coding agent (Cursor / Claude / Codex / Copilot / Antigravity / etc.) MUST create/update task cards in **Linear** (do **not** create new cards in Jira or `docs/jira-cards/`), keep statuses synced here, and follow Solo Simplified Git Flow.
 
 ---
 
@@ -289,7 +289,16 @@
 - **Status:** [COMPLETED] ✅
 - **Priority:** Critical
 
-### 🐛 [STORY] NEX-BUG-19: Credit card payment (`LIABILITY_PAYMENT`) and balance adjustment (`BALANCE_ADJUSTMENT`) fail with 500 Internal Server Error on production
+### 🛠️ [STORY] NEX-38: Set up GitHub Actions CI workflow (build, typecheck, unit & Postgres integration tests)
+- **Linear:** [NEX-38](https://linear.app/nexstra/issue/NEX-38)
+- **Status:** [COMPLETED] ✅ (verifying first run on PR)
+- **Sub-Tasks:**
+  - [x] Add `.github/workflows/ci.yml` triggered on PR to `main` and push to `main` (2 jobs: `api` with Postgres 16 service + `web`).
+  - [x] Verify `npm run build:api`, `tsc --noEmit` (API & Web), API unit tests (122/122), and Web unit tests (30/30) locally.
+  - [ ] Confirm green GitHub Actions CI check on the PR.
+
+### 🐛 [STORY] NEX-37 (legacy NEX-BUG-19): Credit card payment (`LIABILITY_PAYMENT`) and balance adjustment (`BALANCE_ADJUSTMENT`) fail with 500 Internal Server Error on production
+- **Linear:** [NEX-37](https://linear.app/nexstra/issue/NEX-37)
 - **Status:** [COMPLETED] ✅ (pending production deploy to take effect)
 - **Evidence:** Recording a transfer into a `LIABILITY` account (`ชำระหนี้`, `กสิกร Cashflow` → `💳 บัตรเครดิต UOB`, `10,000`) fails with `POST /api/v1/transactions` → `500 Internal Server Error`.
 - **Root cause:**
