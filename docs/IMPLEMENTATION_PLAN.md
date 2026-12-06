@@ -289,6 +289,17 @@
 - **Status:** [COMPLETED] ✅
 - **Priority:** Critical
 
+### 🐛 [STORY] NEX-39: `PUT /transactions/:id` (`updateTransactionHandler`) self-deadlocks and exhausts Prisma connection pool
+- **Linear:** [NEX-39](https://linear.app/nexstra/issue/NEX-39)
+- **Status:** [COMPLETED] ✅ (pending merge & Render deploy)
+- **Evidence:** Editing a transaction (`PUT /api/v1/transactions/:id`) hung connections until `/health` reported `Timed out fetching a new connection from the connection pool (Current connection pool timeout: 10, connection limit: 9)` and all subsequent API calls returned `401 Unauthorized` after 10s.
+- **Root cause:** Inside `prisma.$transaction(async (tx) => ...)` in `updateTransactionHandler()`, `tx.transaction.update` locks row `id`, then 12 subsequent calls (lines 699–783, including `prisma.transaction.create`/`update`/`delete`) used root `prisma` instead of `tx`, creating an indefinite self-deadlock that permanently consumed pool connections; `auth.middleware.ts` caught DB pool timeouts as `401 Unauthorized`.
+- **Sub-Tasks:**
+  - [x] `apps/api/src/controllers/transaction.controller.ts`: replace all 12 `prisma.*` calls inside `updateTransactionHandler()`'s `$transaction` callback with `tx.*` (and guard `wasTransfer = !!linked`).
+  - [x] `apps/api/src/middlewares/auth.middleware.ts`: return `503 Service Unavailable` when DB session lookup fails instead of masking DB errors as `401 Unauthorized`.
+  - [x] Add unit tests for `updateTransactionHandler()` (confirming root `prisma` is never called inside `$transaction`) and `authenticate()` (401 vs 503), and verify `tsc --noEmit`, `build:api`, tests, and CI.
+  - [ ] **[NEEDS VERIFY]** after deploy: edit a transaction on production (`PUT /transactions/:id`) cleanly without hanging or exhausting pool connections.
+
 ### 🛠️ [STORY] NEX-38: Set up GitHub Actions CI workflow (build, typecheck, unit & Postgres integration tests)
 - **Linear:** [NEX-38](https://linear.app/nexstra/issue/NEX-38)
 - **Status:** [COMPLETED] ✅ (verifying first run on PR)
