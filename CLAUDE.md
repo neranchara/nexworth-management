@@ -35,3 +35,12 @@ See also: `.cursorrules` rules #10–#12, `AGENTS.md`, and `docs/standards/Devel
 ## UI data-testid (MANDATORY)
 
 Every interactive element needs `data-testid="[module]-[feature]-[elementtype]-[xxx]"`. Reuse IDs from `docs/standards/QA & Testing/e2e-locators-map.md`. See `.cursorrules` rule #11.
+
+## Post-Code 4-Layer Testing Pipeline (MANDATORY — `.cursorrules` #13)
+
+After writing/changing code, run and verify tests in this strict sequence covering **Unit**, **Functional**, **Integration**, and **E2E** tests:
+
+1. **API Logic (`apps/api`)**: Unit + Functional controller tests + Real PostgreSQL/Staging DB Integration tests (no Prisma mocks) + `tsc --noEmit` & `build:api`.
+2. **UI (`apps/web`)**: Unit + Functional component/page tests (Vitest + Testing Library) + `tsc --noEmit` & Web build.
+3. **Headless Browser E2E**: Playwright Chromium headless E2E tests (`--headless`, POM per `docs/standards/playwright_automation_standard.md`, `data-testid` locators) across Web → API → DB.
+4. Wire new tests into `.github/workflows/ci.yml` and ensure all checks pass 100% before merging.
