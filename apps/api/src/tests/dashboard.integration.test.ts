@@ -1,7 +1,7 @@
 /**
- * Integration Tests: Dashboard Cockpit & Stats Period Filters + Historical Balances (NEX-103)
+ * Integration Tests: Dashboard Cockpit 2-Zone Architecture (Live Balance Sheet + Period Cashflow) (NEX-103 / NEX-104)
  *
- * Full-stack HTTP -> Fastify -> Controller -> Real PostgreSQL -> Historical Balance & KPI Verification.
+ * Full-stack HTTP -> Fastify -> Controller -> Real PostgreSQL -> Live Balance Sheet & Period KPI Verification.
  * Non-destructive: creates an isolated test organization in beforeAll and cleans it up in afterAll.
  *
  * Run: npx vitest run src/tests/dashboard.integration.test.ts
@@ -14,7 +14,7 @@ import { buildServer } from '../server';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
 
-describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (NEX-103)', () => {
+describe('Dashboard API — Real Postgres Live Balance Sheet & Period Cashflow Integration (NEX-104)', () => {
   let server: FastifyInstance;
   let token: string;
   let orgId: string;
@@ -23,6 +23,7 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
   let accCashflow1Id: string;
   let accCashflow2Id: string;
   let accSavingId: string;
+  let accInvestId: string;
   let accCardId: string;
 
   let catIncomeId: string;
@@ -57,7 +58,7 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
       data: { code: 'KBK', name: 'กสิกร ทดสอบ', color: '#00A950', isActive: true, organizationId: orgId },
     });
 
-    const [aCf1, aCf2, aSav, aCard] = await Promise.all([
+    const [aCf1, aCf2, aSav, aInv, aCard] = await Promise.all([
       prisma.account.create({
         data: { name: 'กสิกร Cashflow', type: 'CASHFLOW', tag: 'Cashflow', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
       }),
@@ -68,19 +69,24 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
         data: { name: 'ออมสิน สำรองครอบครัว', type: 'SAVING', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
       }),
       prisma.account.create({
+        data: { name: 'Dime พอร์ตหุ้น', type: 'STOCK', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
+      }),
+      prisma.account.create({
         data: { name: 'บัตรเครดิตหลัก', type: 'LIABILITY', bankId: bank.id, isPersonal: true, isActive: true, userId, organizationId: orgId },
       }),
     ]);
     accCashflow1Id = aCf1.id;
     accCashflow2Id = aCf2.id;
     accSavingId = aSav.id;
+    accInvestId = aInv.id;
     accCardId = aCard.id;
 
-    // Seed initial opening balances via BALANCE_ADJUSTMENT at 2025-12-31
+    // Seed opening balances at 2025-12-31
     await Promise.all([
       prisma.asset.create({ data: { accountId: accCashflow1Id, amount: 50000, userId, organizationId: orgId } }),
       prisma.asset.create({ data: { accountId: accCashflow2Id, amount: 0, userId, organizationId: orgId } }),
       prisma.asset.create({ data: { accountId: accSavingId, amount: 100000, userId, organizationId: orgId } }),
+      prisma.asset.create({ data: { accountId: accInvestId, amount: 50000, userId, organizationId: orgId } }),
       prisma.liability.create({ data: { accountId: accCardId, amount: 20000, userId, organizationId: orgId } }),
     ]);
 
@@ -129,24 +135,13 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     catTransferId = cTr.id;
     catBalAdjId = cAdj.id;
 
-    // Record 2025-12-31 opening BALANCE_ADJUSTMENT ledger rows matching seeded balances
+    // 2025-12-31 opening BALANCE_ADJUSTMENT ledger rows
     await prisma.transaction.createMany({
       data: [
-        {
-          accountId: accCashflow1Id, typeId: typeBalAdjId, categoryId: catBalAdjId,
-          amount: 50000, direction: null, description: 'ปรับยอดเปิดบัญชี Cashflow',
-          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
-        },
-        {
-          accountId: accSavingId, typeId: typeBalAdjId, categoryId: catBalAdjId,
-          amount: 100000, direction: null, description: 'ปรับยอดเปิดบัญชี Saving',
-          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
-        },
-        {
-          accountId: accCardId, typeId: typeBalAdjId, categoryId: catBalAdjId,
-          amount: 20000, direction: null, description: 'ปรับยอดเปิดบัญชี Card',
-          date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId,
-        },
+        { accountId: accCashflow1Id, typeId: typeBalAdjId, categoryId: catBalAdjId, amount: 50000, direction: null, description: 'Opening CF1', date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId },
+        { accountId: accSavingId, typeId: typeBalAdjId, categoryId: catBalAdjId, amount: 100000, direction: null, description: 'Opening Sav', date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId },
+        { accountId: accInvestId, typeId: typeBalAdjId, categoryId: catBalAdjId, amount: 50000, direction: null, description: 'Opening Inv', date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId },
+        { accountId: accCardId, typeId: typeBalAdjId, categoryId: catBalAdjId, amount: 20000, direction: null, description: 'Opening Card', date: new Date('2025-12-31T12:00:00.000Z'), userId, organizationId: orgId },
       ],
     });
 
@@ -158,7 +153,6 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
       data: { userId, token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
     });
 
-    // ── Seed 2026 Transactions through real POST /api/v1/transactions ──
     const postTx = async (payload: Record<string, any>) => {
       const res = await server.inject({
         method: 'POST',
@@ -169,53 +163,23 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
       expect(res.statusCode).toBe(201);
     };
 
-    // Jan 2026: Salary +40,000, Expense -10,000, Transfer Cashflow1 -> Saving 8,000
-    await postTx({
-      toAccountId: accCashflow1Id,
-      categoryId: catIncomeId,
-      amount: 40000,
-      description: 'เงินเดือน ม.ค.',
-      date: '2026-01-15T10:00:00.000Z',
-    });
-    await postTx({
-      fromAccountId: accCashflow1Id,
-      categoryId: catExpenseId,
-      amount: 10000,
-      description: 'ค่ากิน ม.ค.',
-      date: '2026-01-18T10:00:00.000Z',
-    });
-    await postTx({
-      fromAccountId: accCashflow1Id,
-      toAccountId: accSavingId,
-      categoryId: catTransferId,
-      amount: 8000,
-      description: 'ออมเงิน ม.ค.',
-      date: '2026-01-20T10:00:00.000Z',
-    });
+    // Jan 2026: Salary +40,000, Expense -10,000, Transfer CF1->Saving 8,000, Transfer CF1->Invest 10,000
+    await postTx({ toAccountId: accCashflow1Id, categoryId: catIncomeId, amount: 40000, description: 'เงินเดือน ม.ค.', date: '2026-01-15T10:00:00.000Z' });
+    await postTx({ fromAccountId: accCashflow1Id, categoryId: catExpenseId, amount: 10000, description: 'ค่ากิน ม.ค.', date: '2026-01-18T10:00:00.000Z' });
+    await postTx({ fromAccountId: accCashflow1Id, toAccountId: accSavingId, categoryId: catTransferId, amount: 8000, description: 'ออมเงิน ม.ค.', date: '2026-01-20T10:00:00.000Z' });
+    await postTx({ fromAccountId: accCashflow1Id, toAccountId: accInvestId, categoryId: catTransferId, amount: 10000, description: 'ลงทุน ม.ค.', date: '2026-01-22T10:00:00.000Z' });
 
-    // May 2026: Salary +60,000 into Cashflow2, Card Expense 15,000, Withdrawal Saving -> Cashflow2 20,000
-    await postTx({
-      toAccountId: accCashflow2Id,
-      categoryId: catIncomeId,
-      amount: 60000,
-      description: 'เงินเดือน พ.ค.',
-      date: '2026-05-05T10:00:00.000Z',
-    });
-    await postTx({
-      fromAccountId: accCardId,
-      categoryId: catExpenseId,
-      amount: 15000,
-      description: 'รูดบัตร พ.ค.',
-      date: '2026-05-08T10:00:00.000Z',
-    });
-    await postTx({
-      fromAccountId: accSavingId,
-      toAccountId: accCashflow2Id,
-      categoryId: catTransferId,
-      amount: 20000,
-      description: 'ถอนสำรอง พ.ค.',
-      date: '2026-05-10T10:00:00.000Z',
-    });
+    // May 2026: Salary +60,000 into CF2, Card Expense 15,000, Withdrawal Saving -> CF2 20,000
+    await postTx({ toAccountId: accCashflow2Id, categoryId: catIncomeId, amount: 60000, description: 'เงินเดือน พ.ค.', date: '2026-05-05T10:00:00.000Z' });
+    await postTx({ fromAccountId: accCardId, categoryId: catExpenseId, amount: 15000, description: 'รูดบัตร พ.ค.', date: '2026-05-08T10:00:00.000Z' });
+    await postTx({ fromAccountId: accSavingId, toAccountId: accCashflow2Id, categoryId: catTransferId, amount: 20000, description: 'ถอนสำรอง พ.ค.', date: '2026-05-10T10:00:00.000Z' });
+
+    // Resulting LIVE current balances:
+    // cf1 = 50k + 40k - 10k - 8k - 10k = 62,000
+    // cf2 = 0 + 60k + 20k = 80,000
+    // sav = 100k + 8k - 20k = 88,000
+    // inv = 50k + 10k = 60,000
+    // Total Assets = 290,000 (Liquid = 230,000), Total Liabilities = 35,000, Net Worth = 255,000
   }, 30000);
 
   afterAll(async () => {
@@ -240,7 +204,7 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     if (server) await server.close();
   }, 30000);
 
-  it('2025 Annual rolls back all 2026 transactions and excludes BALANCE_ADJUSTMENT from cashflow', async () => {
+  it('2025 Annual preserves Live Balance Sheet while returning 0 period cashflow & excluding BALANCE_ADJUSTMENT', async () => {
     const res = await server.inject({
       method: 'GET',
       url: '/api/v1/dashboard/cockpit?year=2025&month=11&viewMode=annual',
@@ -249,27 +213,29 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    expect(body.summary.viewMode).toBe('annual');
-    expect(body.summary.year).toBe(2025);
-    expect(body.summary.totalAssets).toBe(150000);
-    expect(body.summary.totalLiabilities).toBe(20000);
-    expect(body.summary.netWorth).toBe(130000);
-
-    // Cashflow accounts reflect 2025 closing balances
+    // Zone 1 Live Balance Sheet stays consistent (never phantom negative / zero rollback)
+    expect(body.summary.totalAssets).toBe(290000);
+    expect(body.summary.totalLiabilities).toBe(35000);
+    expect(body.summary.netWorth).toBe(255000);
     const cf1 = body.cashflowAccounts.find((a: any) => a.id === accCashflow1Id);
     const cf2 = body.cashflowAccounts.find((a: any) => a.id === accCashflow2Id);
-    expect(cf1?.balance).toBe(50000);
-    expect(cf2?.balance).toBe(0);
+    expect(cf1?.balance).toBe(62000);
+    expect(cf2?.balance).toBe(80000);
 
-    // Dec 2025 BALANCE_ADJUSTMENT entries must NOT pollute monthlyCashflow
+    // Zone 2 Period Cashflow & pure-flow KPIs reflect 2025 (0 activity, BALANCE_ADJUSTMENT ignored)
+    expect(body.summary.periodIncome).toBe(0);
+    expect(body.summary.periodExpense).toBe(0);
+    expect(body.summary.periodNet).toBe(0);
+    expect(body.summary.savingRate).toBe(0);
+    expect(body.summary.investmentRatio).toBe(0);
+    expect(body.summary.emergencyMonths).toBe(0);
     expect(body.monthlyCashflow[11].saving).toBe(0);
     expect(body.monthlyCashflow[11].debt).toBe(0);
     expect(body.monthlyCashflow[11].invest).toBe(0);
     expect(body.monthlyCashflow[11].net).toBe(0);
-    expect(body.summary.emergencyMonths).toBe(0);
   });
 
-  it('Jan 2026 Monthly rolls back May 2026 transactions and computes Jan-only KPIs', async () => {
+  it('Jan 2026 Monthly computes Jan-only cashflow and pure-flow Saving & Investment Rates', async () => {
     const res = await server.inject({
       method: 'GET',
       url: '/api/v1/dashboard/cockpit?year=2026&month=0&viewMode=monthly',
@@ -278,23 +244,19 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    // Jan end: cf1=72,000, cf2=0, saving=108,000 => Assets 180,000, Liab 20,000, NetWorth 160,000
     expect(body.summary.viewMode).toBe('monthly');
-    expect(body.summary.totalAssets).toBe(180000);
-    expect(body.summary.totalLiabilities).toBe(20000);
-    expect(body.summary.netWorth).toBe(160000);
-
-    // Jan cashflow: income 40k, expense 10k, saving 8k (not double-counted 16k), net 22k
-    expect(body.monthlyCashflow[0].income).toBe(40000);
-    expect(body.monthlyCashflow[0].expense).toBe(10000);
+    expect(body.summary.netWorth).toBe(255000);
+    expect(body.summary.periodIncome).toBe(40000);
+    expect(body.summary.periodExpense).toBe(10000);
+    expect(body.summary.periodNet).toBe(30000);
     expect(body.monthlyCashflow[0].saving).toBe(8000);
-    expect(body.monthlyCashflow[0].net).toBe(22000);
-
+    expect(body.monthlyCashflow[0].invest).toBe(10000);
     expect(body.summary.savingRate).toBe(20); // 8,000 / 40,000 = 20%
-    expect(body.summary.emergencyMonths).toBe(18); // 180,000 / 10,000 = 18 months
+    expect(body.summary.investmentRatio).toBe(25); // 10,000 / 40,000 = 25% pure flow
+    expect(body.summary.emergencyMonths).toBe(23); // Live liquid 230,000 / Jan expense 10,000 = 23 months
   });
 
-  it('May 2026 Monthly updates balances & prevents credit-card expense / saving withdrawal miscounting', async () => {
+  it('May 2026 Monthly ignores saving withdrawal & prevents credit-card expense double-count in debt', async () => {
     const res = await server.inject({
       method: 'GET',
       url: '/api/v1/dashboard/cockpit?year=2026&month=4&viewMode=monthly',
@@ -303,23 +265,17 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    // May end: cf1=72,000, cf2=80,000, saving=88,000 => Assets 240,000, Liab 35,000, NetWorth 205,000
-    expect(body.summary.totalAssets).toBe(240000);
-    expect(body.summary.totalLiabilities).toBe(35000);
-    expect(body.summary.netWorth).toBe(205000);
-
-    // May cashflow: income 60k, expense 15k (card), debt 0, saving 0 (withdrawal ignored), net 45k
-    expect(body.monthlyCashflow[4].income).toBe(60000);
-    expect(body.monthlyCashflow[4].expense).toBe(15000);
+    expect(body.summary.netWorth).toBe(255000);
+    expect(body.summary.periodIncome).toBe(60000);
+    expect(body.summary.periodExpense).toBe(15000);
+    expect(body.summary.periodNet).toBe(45000);
     expect(body.monthlyCashflow[4].debt).toBe(0);
     expect(body.monthlyCashflow[4].saving).toBe(0);
-    expect(body.monthlyCashflow[4].net).toBe(45000);
-
     expect(body.summary.savingRate).toBe(0);
-    expect(body.summary.emergencyMonths).toBe(16); // 240,000 / 15,000 = 16 months
+    expect(body.summary.investmentRatio).toBe(0);
   });
 
-  it('2026 Annual switches KPIs to full-year aggregation (distinct from monthly KPIs)', async () => {
+  it('2026 Annual aggregates full-year income, expense, net, and pure-flow KPIs', async () => {
     const res = await server.inject({
       method: 'GET',
       url: '/api/v1/dashboard/cockpit?year=2026&month=4&viewMode=annual',
@@ -329,15 +285,13 @@ describe('Dashboard API — Real Postgres Period Filter & Cashflow Integration (
     const body = res.json();
 
     expect(body.summary.viewMode).toBe('annual');
-    expect(body.summary.totalAssets).toBe(240000);
-    expect(body.summary.totalLiabilities).toBe(35000);
-    expect(body.summary.netWorth).toBe(205000);
-
-    // Full-year totals: income 100k, expense 25k, saving 8k
+    expect(body.summary.netWorth).toBe(255000);
     expect(body.summary.periodIncome).toBe(100000);
     expect(body.summary.periodExpense).toBe(25000);
+    expect(body.summary.periodNet).toBe(75000);
     expect(body.summary.savingRate).toBe(8); // 8,000 / 100,000 = 8.0%
-    // Active expense months = 2 (Jan 10k, May 15k) => avg monthly expense = 12,500 => 240,000 / 12,500 = 19.2
-    expect(body.summary.emergencyMonths).toBe(19.2);
+    expect(body.summary.investmentRatio).toBe(10); // 10,000 / 100,000 = 10.0%
+    // Live liquid 230,000 / avg monthly expense (25,000 / 2 = 12,500) = 18.4 months
+    expect(body.summary.emergencyMonths).toBe(18.4);
   });
 });

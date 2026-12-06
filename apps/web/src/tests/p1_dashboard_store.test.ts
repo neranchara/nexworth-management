@@ -71,21 +71,22 @@ describe('P1 — loadViewMode()', () => {
   });
 });
 
-// ── loadSelectedYear ──────────────────────────
+// ── selectedYear session-only behavior (NEX-104) ──
 
-describe('P1 — selectedYear persistence', () => {
-  it('setFilters saves year to localStorage', async () => {
+describe('P1 / NEX-104 — selectedYear defaults to current year and is not persisted', () => {
+  it('defaults to current calendar year even if stale year exists in localStorage', async () => {
+    localStorage.setItem(LS_YEAR, '2020');
     const { useDashboardStore } = await import('@/store/dashboardStore');
-    useDashboardStore.getState().setFilters(2024, 5);
-    expect(localStorage.getItem(LS_YEAR)).toBe('2024');
+    expect(useDashboardStore.getState().selectedYear).toBe(new Date().getFullYear());
   });
 
-  it('setFilters updates selectedYear and selectedMonth in store', async () => {
+  it('setFilters updates selectedYear and selectedMonth in store without writing stale year to localStorage', async () => {
     const { useDashboardStore } = await import('@/store/dashboardStore');
     useDashboardStore.getState().setFilters(2023, 11);
     const state = useDashboardStore.getState();
     expect(state.selectedYear).toBe(2023);
     expect(state.selectedMonth).toBe(11);
+    expect(localStorage.getItem(LS_YEAR)).toBeNull();
   });
 
   it('selectedMonth is NOT persisted to localStorage (reset on refresh)', async () => {

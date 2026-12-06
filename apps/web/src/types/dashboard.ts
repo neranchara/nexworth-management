@@ -23,7 +23,6 @@ export interface Stats {
     viewMode?: 'annual' | 'monthly';
     year?: number;
     month?: number;
-    isHistorical?: boolean;
     totalAssets: number;
     totalGoalAssets: number;
     totalLiabilities: number;
@@ -32,6 +31,7 @@ export interface Stats {
     monthlyExpense: number;
     periodIncome?: number;
     periodExpense?: number;
+    periodNet?: number;
     periodSaving?: number;
     periodGoalSaving?: number;
     periodInvest?: number;

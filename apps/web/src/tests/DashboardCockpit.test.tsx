@@ -66,8 +66,11 @@ describe('DashboardCockpit - Header Cleanup, Widgets Gear, Cashflow Strip & Peri
           monthlyExpense: 20000,
           periodIncome: 500000,
           periodExpense: 200000,
+          periodNet: 300000,
+          periodSaving: 92500,
+          periodInvest: 50000,
           savingRate: 18.5,
-          investmentRatio: 42.3,
+          investmentRatio: 10.0,
           debtRatio: 19.1,
           emergencyMonths: 9.9,
           cashflowStatus: 'DANGER',
@@ -157,14 +160,23 @@ describe('DashboardCockpit - Header Cleanup, Widgets Gear, Cashflow Strip & Peri
     expect(mockSetFilters).toHaveBeenCalledWith(2026, 0);
   });
 
-  it('displays core metrics and KPI values with data-testids', () => {
+  it('displays 2-zone architecture: live balance sheet + period cashflow summary & KPIs with data-testids', () => {
     renderCockpit();
 
+    // Zone 1: Live Balance Sheet
+    expect(screen.getByTestId('dashboard-zone-portfolio')).toBeDefined();
+    expect(screen.getByTestId('dashboard-live-badge').textContent).toContain('ณ ปัจจุบัน');
     expect(screen.getByTestId('dashboard-metric-value-networth').textContent).toContain('235,171.77');
     expect(screen.getByTestId('dashboard-metric-value-assets').textContent).toContain('290,785.17');
     expect(screen.getByTestId('dashboard-metric-value-liabilities').textContent).toContain('55,613.4');
+
+    // Zone 2: Period Performance (Filter Bar + Cashflow Summary + KPIs)
+    expect(screen.getByTestId('dashboard-zone-period')).toBeDefined();
+    expect(screen.getByTestId('dashboard-period-value-income').textContent).toContain('500,000');
+    expect(screen.getByTestId('dashboard-period-value-expense').textContent).toContain('200,000');
+    expect(screen.getByTestId('dashboard-period-value-net').textContent).toContain('+฿300,000');
     expect(screen.getByTestId('dashboard-kpi-card-saving-value').textContent).toBe('18.5%');
-    expect(screen.getByTestId('dashboard-kpi-card-investment-value').textContent).toBe('42.3%');
+    expect(screen.getByTestId('dashboard-kpi-card-investment-value').textContent).toBe('10.0%');
     expect(screen.getByTestId('dashboard-kpi-card-debt-value').textContent).toBe('19.1%');
     expect(screen.getByTestId('dashboard-kpi-card-emergency-value').textContent).toContain('9.9');
   });
