@@ -81,6 +81,7 @@ jobs:
         run: >-
           npx vitest run
           src/tests/loan.integration.test.ts
+          src/tests/transaction.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts
 
