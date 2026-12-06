@@ -144,8 +144,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nexworth_ci
       JWT_SECRET: ci-test-jwt-secret
-      NODE_ENV: staging
-      PORT: '3001'
       USE_AI_MOCK: 'true'
       NEXT_PUBLIC_API_URL: http://127.0.0.1:3001/api/v1
       E2E_BASE_URL: http://127.0.0.1:3000
@@ -178,9 +176,9 @@ jobs:
       - name: Start API & Web servers and run Headless E2E tests
         run: |
           set -euo pipefail
-          node apps/api/dist/apps/api/src/server.js > /tmp/e2e-api.log 2>&1 &
+          NODE_ENV=staging PORT=3001 node apps/api/dist/apps/api/src/server.js > /tmp/e2e-api.log 2>&1 &
           API_PID=$!
-          npm run start:web > /tmp/e2e-web.log 2>&1 &
+          NODE_ENV=production PORT=3000 npm run start:web > /tmp/e2e-web.log 2>&1 &
           WEB_PID=$!
 
           cleanup() {
