@@ -5,7 +5,7 @@ import api from '@/lib/api';
 
 import {
   Plus, Search, MoreHorizontal,
-  ArrowUpCircle, ArrowDownCircle,
+  ArrowUpCircle, ArrowDownCircle, ArrowUp, ArrowDown, ArrowUpDown,
   Edit2, Trash2, CheckCircle, AlertCircle, Bot, CloudUpload, Loader2,
   Scan, X
 } from 'lucide-react';
@@ -29,7 +29,8 @@ export default function TransactionsPage() {
   const scanFileRef = useRef<HTMLInputElement>(null);
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
-  const [sortConfig, setSortConfig] = useState<{ key: string, direction: 'asc' | 'desc' } | null>({ key: 'date', direction: 'desc' });
+  type SortKey = 'date' | 'createdAt' | 'category' | 'account' | 'amount';
+  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'date', direction: 'desc' });
   const [accountTypes, setAccountTypes] = useState<any[]>([]);
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,6 +49,8 @@ export default function TransactionsPage() {
   const submittingRef = useRef(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deletingRef = useRef<Set<string>>(new Set());
+  const formRef = useRef<HTMLFormElement>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
@@ -231,8 +234,7 @@ export default function TransactionsPage() {
     }
   };
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitTransaction = async (keepOpen: boolean) => {
     // NEX-98: Synchronous ref guard blocks duplicate Save/Update clicks before re-render.
     if (submittingRef.current) return;
     if (!formData.fromAccountId && !formData.toAccountId) {
@@ -271,11 +273,18 @@ export default function TransactionsPage() {
       if (isEditing && currentTxId) {
         await api.put(`/transactions/${currentTxId}`, payload);
         showAlert(t('alert.updated'), 'success');
+        setIsModalOpen(false);
       } else {
         await api.post('/transactions', payload);
         showAlert(t('alert.created'), 'success');
+        if (keepOpen) {
+          // NEX-99: Reset all form fields cleanly like a fresh modal and refocus amount input.
+          resetForm();
+          setTimeout(() => amountInputRef.current?.focus(), 0);
+        } else {
+          setIsModalOpen(false);
+        }
       }
-      setIsModalOpen(false);
       fetchData();
     } catch (err: any) { 
       console.error('Save failed details:', err);
@@ -288,19 +297,67 @@ export default function TransactionsPage() {
     }
   };
 
-  const handleSort = (key: string) => {
-    let direction: 'asc' | 'desc' = 'asc';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') direction = 'desc';
-    setSortConfig({ key, direction });
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitTransaction(false);
+  };
+
+  const handleSaveAndContinue = async () => {
+    if (formRef.current && !formRef.current.reportValidity()) return;
+    await submitTransaction(true);
+  };
+
+  const handleSort = (key: SortKey) => {
+    setSortConfig(prev => {
+      if (prev.key === key) {
+        return { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
+      }
+      const defaultDir: 'asc' | 'desc' = key === 'category' || key === 'account' ? 'asc' : 'desc';
+      return { key, direction: defaultDir };
+    });
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortConfig.key !== key) return <ArrowUpDown size={12} className="opacity-35 shrink-0" />;
+    return sortConfig.direction === 'asc'
+      ? <ArrowUp size={12} className="text-emerald shrink-0" />
+      : <ArrowDown size={12} className="text-emerald shrink-0" />;
   };
 
   const sortedTransactions = [...transactions].sort((a, b) => {
-    if (!sortConfig) return 0;
-    const aValue = a[sortConfig.key as keyof Transaction] as any;
-    const bValue = b[sortConfig.key as keyof Transaction] as any;
-    if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
-    if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
-    return 0;
+    const dir = sortConfig.direction === 'asc' ? 1 : -1;
+    const getTime = (v?: string | null) => (v ? new Date(v).getTime() : 0);
+    const createdDiffDesc = getTime(b.createdAt) - getTime(a.createdAt);
+
+    let cmp = 0;
+    switch (sortConfig.key) {
+      case 'date': {
+        cmp = getTime(a.date) - getTime(b.date);
+        if (cmp === 0) cmp = getTime(a.createdAt) - getTime(b.createdAt);
+        return cmp * dir;
+      }
+      case 'createdAt': {
+        cmp = getTime(a.createdAt) - getTime(b.createdAt);
+        if (cmp === 0) cmp = getTime(a.date) - getTime(b.date);
+        return cmp * dir;
+      }
+      case 'category': {
+        cmp = (a.category?.name || '').localeCompare(b.category?.name || '', 'th');
+        return cmp !== 0 ? cmp * dir : createdDiffDesc;
+      }
+      case 'account': {
+        cmp = (a.account?.name || '').localeCompare(b.account?.name || '', 'th');
+        return cmp !== 0 ? cmp * dir : createdDiffDesc;
+      }
+      case 'amount': {
+        const signedA = a.direction === 'FROM' ? -Math.abs(a.amount) : Math.abs(a.amount);
+        const signedB = b.direction === 'FROM' ? -Math.abs(b.amount) : Math.abs(b.amount);
+        cmp = signedA - signedB;
+        return cmp !== 0 ? cmp * dir : createdDiffDesc;
+      }
+      default:
+        return 0;
+    }
   }).filter(t => {
     if (searchQuery && !t.description?.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     if (filterType && t.typeId !== filterType) return false;
@@ -470,23 +527,76 @@ export default function TransactionsPage() {
 
       <GlassCard className="flex-1 overflow-hidden bg-navy/40">
         <div className="h-full overflow-y-auto px-4 custom-scrollbar">
-          <table className="w-full text-left text-xs border-separate border-spacing-y-2">
+          <table data-testid="transactions-table" className="w-full text-left text-xs border-separate border-spacing-y-2">
             <thead className="sticky top-0 z-[60] bg-[#001229]">
               <tr>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px]">{t('table.date')}</th>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px]">{t('table.description')}</th>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px]">{t('table.category')}</th>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px]">{t('table.account')}</th>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px] text-right">{t('table.amount')}</th>
-                <th className="px-6 py-4 text-slate-400 uppercase font-bold text-[10px] text-center">{t('table.action')}</th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px]">
+                  <button
+                    type="button"
+                    data-testid="transactions-table-btn-sort-date"
+                    onClick={() => handleSort('date')}
+                    className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white transition-colors ${sortConfig.key === 'date' ? 'text-emerald' : ''}`}
+                  >
+                    {t('table.date')}
+                    {renderSortIcon('date')}
+                  </button>
+                </th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px]">
+                  <button
+                    type="button"
+                    data-testid="transactions-table-btn-sort-createdAt"
+                    onClick={() => handleSort('createdAt')}
+                    className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white transition-colors ${sortConfig.key === 'createdAt' ? 'text-emerald' : ''}`}
+                  >
+                    {t('table.recordedAt')}
+                    {renderSortIcon('createdAt')}
+                  </button>
+                </th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px]">
+                  <button
+                    type="button"
+                    data-testid="transactions-table-btn-sort-category"
+                    onClick={() => handleSort('category')}
+                    className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white transition-colors ${sortConfig.key === 'category' ? 'text-emerald' : ''}`}
+                  >
+                    {t('table.category')}
+                    {renderSortIcon('category')}
+                  </button>
+                </th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px]">{t('table.description')}</th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px]">
+                  <button
+                    type="button"
+                    data-testid="transactions-table-btn-sort-account"
+                    onClick={() => handleSort('account')}
+                    className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white transition-colors ${sortConfig.key === 'account' ? 'text-emerald' : ''}`}
+                  >
+                    {t('table.account')}
+                    {renderSortIcon('account')}
+                  </button>
+                </th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px] text-right">
+                  <button
+                    type="button"
+                    data-testid="transactions-table-btn-sort-amount"
+                    onClick={() => handleSort('amount')}
+                    className={`inline-flex items-center justify-end gap-1.5 uppercase tracking-wider hover:text-white transition-colors ml-auto ${sortConfig.key === 'amount' ? 'text-emerald' : ''}`}
+                  >
+                    {t('table.amount')}
+                    {renderSortIcon('amount')}
+                  </button>
+                </th>
+                <th className="px-4 py-4 text-slate-400 uppercase font-bold text-[10px] text-center">{t('table.action')}</th>
               </tr>
             </thead>
             <tbody>
               {sortedTransactions.map(tx => (
-                <tr key={tx.id} className="bg-white/[0.02] hover:bg-white/[0.06] transition-all group">
-                  <td className="px-6 py-3 rounded-l-xl text-white">{format(new Date(tx.date), 'dd/MM/yyyy')}</td>
-                  <td className="px-6 py-3 text-white font-bold">{tx.description || '-'}</td>
-                  <td className="px-6 py-3">
+                <tr key={tx.id} data-testid={`transactions-table-row-${tx.id}`} className="bg-white/[0.02] hover:bg-white/[0.06] transition-all group">
+                  <td className="px-4 py-3 rounded-l-xl text-white whitespace-nowrap tabular-nums">{format(new Date(tx.date), 'dd/MM/yyyy')}</td>
+                  <td className="px-4 py-3 text-slate-400 whitespace-nowrap tabular-nums">
+                    {tx.createdAt ? format(new Date(tx.createdAt), 'dd/MM/yyyy HH:mm') : '-'}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
                       tx.type?.behavior === 'INCOME' ? 'bg-emerald/10 text-emerald' : 
                       tx.type?.behavior === 'SAVING' || tx.type?.behavior === 'GOAL_SAVING' ? 'bg-blue-500/10 text-blue-400' :
@@ -502,12 +612,13 @@ export default function TransactionsPage() {
                       {tx.category?.name}
                     </span>
                   </td>
-                  <td className="px-6 py-3 text-slate-300">{tx.account?.name}</td>
-                  <td className={`px-6 py-3 text-right font-bold ${tx.direction === 'FROM' ? 'text-rose-400' : 'text-emerald'}`}>
+                  <td className="px-4 py-3 text-white font-bold">{tx.description || '-'}</td>
+                  <td className="px-4 py-3 text-slate-300 whitespace-nowrap">{tx.account?.name}</td>
+                  <td className={`px-4 py-3 text-right font-bold whitespace-nowrap tabular-nums ${tx.direction === 'FROM' ? 'text-rose-400' : 'text-emerald'}`}>
                     {tx.direction === 'FROM' ? '-' : ''}
                     {Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </td>
-                  <td className="px-6 py-3 text-center rounded-r-xl">
+                  <td className="px-4 py-3 text-center rounded-r-xl">
                     <div className="flex justify-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
                         type="button"
@@ -564,12 +675,13 @@ export default function TransactionsPage() {
           )}
 
 
-          <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
+          <form ref={formRef} onSubmit={handleFormSubmit} className="flex flex-col gap-5">
             {/* Amount Field (Main Highlight) */}
             <div className="flex flex-col gap-2">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('form.amount')}</label>
               <div className="relative group">
                 <input 
+                  ref={amountInputRef}
                   type="number" step="0.01" required value={formData.amount} onChange={(e) => setFormData({...formData, amount: e.target.value})}
                   placeholder="0.00"
                   data-testid="transactions-form-input-amount"
@@ -582,6 +694,7 @@ export default function TransactionsPage() {
             <div className="flex flex-col gap-2">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('form.category')}</label>
               <select 
+                data-testid="transactions-form-sel-category"
                 required value={formData.categoryId} 
                 onChange={(e) => {
                   const catId = e.target.value;
@@ -666,6 +779,7 @@ export default function TransactionsPage() {
             <div className="flex flex-col gap-2">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('form.note')}</label>
               <textarea
+                data-testid="transactions-form-input-description"
                 value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})}
                 placeholder={t('form.notePlaceholder')}
                 rows={2}
@@ -675,18 +789,42 @@ export default function TransactionsPage() {
 
             <div className="flex flex-col gap-2">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('form.date')}</label>
-                <input type="date" required value={formData.date} onChange={(e) => setFormData({...formData, date: e.target.value})} className="bg-[#001229] border border-white/5 rounded-xl px-4 py-3 text-sm text-white [color-scheme:dark]" />
+                <input data-testid="transactions-form-input-date" type="date" required value={formData.date} onChange={(e) => setFormData({...formData, date: e.target.value})} className="bg-[#001229] border border-white/5 rounded-xl px-4 py-3 text-sm text-white [color-scheme:dark]" />
             </div>
 
-            <button 
-              type="submit"
-              disabled={isSubmitting}
-              data-testid="transactions-form-btn-submit"
-              className="w-full bg-emerald text-navy font-black text-sm uppercase tracking-widest py-4 rounded-xl mt-2 hover:shadow-[0_0_25px_rgba(80,200,120,0.4)] transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isEditing ? t('form.update') : t('form.save')}
-            </button>
+            {isEditing ? (
+              <button 
+                type="submit"
+                disabled={isSubmitting}
+                data-testid="transactions-form-btn-submit"
+                className="w-full bg-emerald text-navy font-black text-sm uppercase tracking-widest py-4 rounded-xl mt-2 hover:shadow-[0_0_25px_rgba(80,200,120,0.4)] transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {t('form.update')}
+              </button>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleSaveAndContinue}
+                  data-testid="transactions-form-btn-save-and-continue"
+                  className="w-full bg-emerald/10 border border-emerald/40 text-emerald font-black text-sm uppercase tracking-widest py-4 rounded-xl hover:bg-emerald/20 hover:border-emerald/60 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {t('form.saveAndContinue')}
+                </button>
+                <button 
+                  type="submit"
+                  disabled={isSubmitting}
+                  data-testid="transactions-form-btn-submit"
+                  className="w-full bg-emerald text-navy font-black text-sm uppercase tracking-widest py-4 rounded-xl hover:shadow-[0_0_25px_rgba(80,200,120,0.4)] transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {t('form.save')}
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </GlassModal>

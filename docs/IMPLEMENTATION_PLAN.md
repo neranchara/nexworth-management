@@ -23,7 +23,7 @@
 4. ถ้าพบว่าสถานะในไฟล์นี้ผิดจากโค้ด: **แก้บอร์ดนี้ก่อน** แล้วค่อย code
 5. รายละเอียด Git: `docs/standards/Development & Git/GIT_WORKFLOW.md` · กฎรวม: `.cursorrules` · ข้ามค่าย: `AGENTS.md`
 
-**Last synced against codebase & Linear:** 2026-12-06 (full migration from Jira to Linear complete: `NEX-37`–`NEX-97`)
+**Last synced against codebase & Linear:** 2026-12-06 (`NEX-37`–`NEX-101`)
 
 ---
 
@@ -467,15 +467,14 @@
 ### Done in code (do not rebuild — `NEX-38`, `NEX-40`–`NEX-90`)
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
-- `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green)
+- `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (PR #49 open, CI green), `NEX-99` (PR open)
 
 ### Immediate focus (`v3.5.0` / `v3.6.0` — `Todo` on Linear)
-1. **[NEX-99](https://linear.app/nexstra/issue/NEX-99)** (`v3.5.0`) — Transactions UX: reorder Category before Description, add Recorded At column, sortable headers, Save & Add Another
-2. **[NEX-100](https://linear.app/nexstra/issue/NEX-100)** (`v3.6.0`) — Master Data: Active/Inactive (Types/Banks), item counts (`_count`), and safe Reassign/Migrate
-3. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
-4. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align slip tests + staging real-slip verify  
-5. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII masking on existing AuditLog middleware  
-6. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — invite email + RBAC AC + E2E verify (not new schema)
+1. **[NEX-100](https://linear.app/nexstra/issue/NEX-100)** (`v3.6.0`) — Master Data: Active/Inactive (Types/Banks), item counts (`_count`), and safe Reassign/Migrate
+2. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
+3. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align slip tests + staging real-slip verify  
+4. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII masking on existing AuditLog middleware  
+5. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — invite email + RBAC AC + E2E verify (not new schema)
 
 ### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
 5. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — reconcile tool — inventory then gap-fill (`v3.6.0`)  
