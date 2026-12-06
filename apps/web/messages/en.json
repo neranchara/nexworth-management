@@ -326,6 +326,19 @@
     "viewAnnual": "Full Year",
     "viewMonthly": "Monthly",
     "setBenchmark": "Set Benchmarks",
+    "liveBadge": "Live",
+    "zones": {
+      "portfolioTitle": "Current Portfolio",
+      "periodTitle": "Period Performance",
+      "periodSubtitle": "Cashflow & financial discipline for the selected period"
+    },
+    "period": {
+      "income": "Period Income",
+      "expense": "Period Expense",
+      "net": "Net Cashflow",
+      "netHint": "Income − Expense",
+      "savedInvested": "Saved & Invested"
+    },
     "metrics": {
       "netWorth": "Net Worth",
       "netWorthLabel": "Net Worth",

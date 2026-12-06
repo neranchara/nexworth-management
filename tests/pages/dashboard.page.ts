@@ -5,6 +5,9 @@ export class DashboardPage extends BasePage {
   readonly addTransactionBtn: Locator;
   readonly widgetsToggleBtn: Locator;
   readonly widgetsDropdown: Locator;
+  readonly zonePortfolio: Locator;
+  readonly zonePeriod: Locator;
+  readonly liveBadge: Locator;
   readonly cashflowStrip: Locator;
   readonly cashflowList: Locator;
   readonly yearSelect: Locator;
@@ -14,7 +17,11 @@ export class DashboardPage extends BasePage {
   readonly netWorthValue: Locator;
   readonly assetsValue: Locator;
   readonly liabilitiesValue: Locator;
+  readonly periodIncomeValue: Locator;
+  readonly periodExpenseValue: Locator;
+  readonly periodNetValue: Locator;
   readonly savingRateValue: Locator;
+  readonly investmentRateValue: Locator;
   readonly emergencyFundValue: Locator;
   readonly velocityCard: Locator;
   readonly radarCard: Locator;
@@ -24,6 +31,9 @@ export class DashboardPage extends BasePage {
     this.addTransactionBtn = page.getByTestId('add-transaction-btn');
     this.widgetsToggleBtn = page.getByTestId('dashboard-widgets-btn-toggle');
     this.widgetsDropdown = page.getByTestId('dashboard-widgets-menu-dropdown');
+    this.zonePortfolio = page.getByTestId('dashboard-zone-portfolio');
+    this.zonePeriod = page.getByTestId('dashboard-zone-period');
+    this.liveBadge = page.getByTestId('dashboard-live-badge');
     this.cashflowStrip = page.getByTestId('dashboard-cashflow-strip-container');
     this.cashflowList = page.getByTestId('dashboard-cashflow-list-accounts');
     this.yearSelect = page.getByTestId('dashboard-filter-select-year');
@@ -33,7 +43,11 @@ export class DashboardPage extends BasePage {
     this.netWorthValue = page.getByTestId('dashboard-metric-value-networth');
     this.assetsValue = page.getByTestId('dashboard-metric-value-assets');
     this.liabilitiesValue = page.getByTestId('dashboard-metric-value-liabilities');
+    this.periodIncomeValue = page.getByTestId('dashboard-period-value-income');
+    this.periodExpenseValue = page.getByTestId('dashboard-period-value-expense');
+    this.periodNetValue = page.getByTestId('dashboard-period-value-net');
     this.savingRateValue = page.getByTestId('dashboard-kpi-card-saving-value');
+    this.investmentRateValue = page.getByTestId('dashboard-kpi-card-investment-value');
     this.emergencyFundValue = page.getByTestId('dashboard-kpi-card-emergency-value');
     this.velocityCard = page.getByTestId('cockpit-velocity-card');
     this.radarCard = page.getByTestId('cockpit-radar-card');

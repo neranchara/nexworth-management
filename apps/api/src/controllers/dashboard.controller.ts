@@ -2,7 +2,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../lib/prisma';
 import { REAL_ASSET_TYPES, LIQUID_TYPES, INVESTMENT_TYPES } from '../constants/accountTypes.js';
 import { SYSTEM_ADMIN_EMAIL, SYSTEM_ORG_NAME } from '../constants/systemConfig.js';
-import { SYSTEM_CATEGORY_KEYS, getCashflowBucket, getAssetMultiplier } from '../constants/transactionConfig.js';
+import { SYSTEM_CATEGORY_KEYS, getCashflowBucket } from '../constants/transactionConfig.js';
 
 export const getDashboardStatsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
   try {
@@ -98,13 +98,6 @@ export async function calculateFinancialStats(
     : viewModeStr === 'monthly' ? 'monthly'
     : monthStr !== undefined ? 'monthly'
     : 'annual';
-
-  // Period end boundary (year + month inclusive) used for historical point-in-time balances
-  const cutoffYear = currentYear;
-  const cutoffMonth = effectiveViewMode === 'annual' ? 11 : currentMonth;
-  const nowYear = now.getFullYear();
-  const nowMonth = now.getMonth();
-  const isHistorical = cutoffYear < nowYear || (cutoffYear === nowYear && cutoffMonth < nowMonth);
   
   const [accountsRaw, transactions, goalsRaw, configRecord] = await Promise.all([
     prisma.account.findMany({ 
@@ -131,6 +124,7 @@ export async function calculateFinancialStats(
   ]);
 
   const accountTypesMetadata = (configRecord?.value as any) || [];
+  const round2 = (v: number) => Math.round(v * 100) / 100;
 
   let totalRealAssets = 0;
   let totalGoalTarget = 0;
@@ -147,65 +141,17 @@ export async function calculateFinancialStats(
     return accountTypesMetadata.find((t: any) => t.value === type);
   };
 
-  // Pre-build account liability classification map for accurate ledger rollback
-  const accountIsLiabilityMap = new Map<string, boolean>();
-  accountsRaw.forEach(acc => {
-    const typeMeta = getTypeMeta(acc.type);
-    const isLiab = typeMeta?.category === 'LIABILITY' || acc.type === 'LIABILITY';
-    accountIsLiabilityMap.set(acc.id, isLiab);
-  });
-
-  // Compute net balance deltas from transactions strictly AFTER the selected period cutoff
-  // so rolling back (currentBalance - postCutoffDelta) yields exact point-in-time historical balances.
-  const postCutoffDeltaByAccount = new Map<string, number>();
-  for (const tx of transactions) {
-    if (!tx.type) continue;
-    const txDate = new Date(tx.date);
-    const txYear = txDate.getFullYear();
-    const txMonth = txDate.getMonth();
-    const isAfterCutoff = txYear > cutoffYear || (txYear === cutoffYear && txMonth > cutoffMonth);
-    if (!isAfterCutoff) continue;
-
-    const targetAccountId = tx.accountId || tx.account?.id || tx.asset?.accountId || tx.liability?.accountId;
-    if (!targetAccountId) continue;
-
-    const isLiab = accountIsLiabilityMap.has(targetAccountId)
-      ? accountIsLiabilityMap.get(targetAccountId)!
-      : (tx.account?.type === 'LIABILITY' || Boolean(tx.liability));
-
-    const multiplier = getAssetMultiplier(
-      tx.type.behavior,
-      isLiab,
-      tx.direction ?? null,
-      tx.type.assetMultiplier,
-      tx.type.liabMultiplier
-    );
-    const delta = tx.amount * multiplier;
-    if (delta !== 0) {
-      postCutoffDeltaByAccount.set(targetAccountId, (postCutoffDeltaByAccount.get(targetAccountId) ?? 0) + delta);
-    }
-  }
-
-  const round2 = (v: number) => Math.round(v * 100) / 100;
-  const historicalBalanceByAccountId = new Map<string, number>();
-  const historicalBalanceByAssetId = new Map<string, number>();
-
+  // NEX-104: Balance Sheet (Zone 1) always reflects live current balances — never rolled back
+  // via transaction history (which distorts unrealized market P&L & incomplete historical ledgers).
   accountsRaw.forEach(acc => {
     const typeMeta = getTypeMeta(acc.type);
     const isLiability = typeMeta?.category === 'LIABILITY' || acc.type === 'LIABILITY';
 
-    const rawCurrentBalance = isLiability ? (acc.liability?.amount ?? 0) : (acc.asset?.amount ?? 0);
-    const postCutoffDelta = postCutoffDeltaByAccount.get(acc.id) ?? 0;
-    let balance = round2(rawCurrentBalance - postCutoffDelta);
+    let balance = round2(isLiability ? (acc.liability?.amount ?? 0) : (acc.asset?.amount ?? 0));
     
     // Absolute threshold validation to convert negative zero (-0) / float dust into exact positive 0
     if (Math.abs(balance) < 0.005) {
       balance = 0;
-    }
-
-    historicalBalanceByAccountId.set(acc.id, balance);
-    if (acc.asset?.id) {
-      historicalBalanceByAssetId.set(acc.asset.id, balance);
     }
     
     const isAsset = typeMeta ? typeMeta.category === 'ASSET' : REAL_ASSET_TYPES.includes(acc.type);
@@ -230,14 +176,11 @@ export async function calculateFinancialStats(
     }
   });
 
-  // Calculate Goals Progress (using point-in-time historical asset balances when linked)
+  // Calculate Goals Progress (live current balances)
   goalsRaw.forEach(goal => {
     let collected = 0;
     goal.allocations.forEach((alloc: any) => {
-      const linkedHistorical = alloc.assetId && historicalBalanceByAssetId.has(alloc.assetId)
-        ? historicalBalanceByAssetId.get(alloc.assetId)!
-        : alloc.allocatedAmount;
-      collected = round2(collected + linkedHistorical);
+      collected = round2(collected + alloc.allocatedAmount);
     });
 
     totalGoalTarget = round2(totalGoalTarget + goal.targetAmount);
@@ -259,7 +202,7 @@ export async function calculateFinancialStats(
   if (goalTracking.length === 0) {
     accountsRaw.forEach(acc => {
       if (acc.type === 'GOAL' || acc.type === 'GOAL_SAVING') {
-        const balance = historicalBalanceByAccountId.get(acc.id) ?? (acc.asset?.amount ?? 0);
+        const balance = round2(acc.asset?.amount ?? 0);
         const target = acc.targetAmount || balance || 1;
         goalTracking.push({
           id: acc.id,
@@ -398,11 +341,11 @@ export async function calculateFinancialStats(
   const periodInvest     = effectiveViewMode === 'annual' ? annualStats.invest     : currentMonthData.invest;
   const periodDebt       = effectiveViewMode === 'annual' ? annualStats.debt       : currentMonthData.debt;
 
-  const savingRate = periodIncome > 0 ? (periodSaving / periodIncome) : 0;
+  const savingRate = periodIncome > 0 ? Math.max(0, periodSaving / periodIncome) : 0;
   const savingScore = savingTarget > 0 ? Math.min(25, (savingRate / savingTarget) * 25) : 0;
-  const goalRate = periodIncome > 0 ? (periodGoalSaving / periodIncome) : 0;
+  const goalRate = periodIncome > 0 ? Math.max(0, periodGoalSaving / periodIncome) : 0;
 
-  // NEX-103: Period-accurate monthly expense denominator for Emergency Fund
+  // NEX-104: Period-accurate monthly expense denominator for Emergency Fund, clamped >= 0
   let effectiveExpense = 0;
   if (effectiveViewMode === 'annual') {
     const activeExpenseMonths = monthlyCashflow.filter(m => m.expense > 0);
@@ -421,15 +364,14 @@ export async function calculateFinancialStats(
       }
     }
   }
-  const emergencyMonths = effectiveExpense > 0 ? (liquidAssets / effectiveExpense) : 0;
+  const emergencyMonths = effectiveExpense > 0 ? (Math.max(0, liquidAssets) / effectiveExpense) : 0;
   const emergencyScore = emergencyTarget > 0 ? Math.min(25, (emergencyMonths / emergencyTarget) * 25) : 0;
 
-  const debtRatio = totalRealAssets > 0 ? (totalLiabilities / totalRealAssets) : (totalLiabilities > 0 ? 1 : 0);
+  const debtRatio = totalRealAssets > 0 ? Math.max(0, totalLiabilities / totalRealAssets) : (totalLiabilities > 0 ? 1 : 0);
   const debtScore = debtTarget > 0 ? Math.max(0, 25 * (1 - (debtRatio / debtTarget))) : 0;
 
-  const globalInvestRatio = totalRealAssets > 0 ? (investmentAssets / totalRealAssets) : 0;
-  const periodInvestRatio = periodIncome > 0 ? (periodInvest / periodIncome) : 0;
-  const investmentRatio = (globalInvestRatio * 0.7) + (periodInvestRatio * 0.3);
+  // NEX-104: Pure period-flow Investment Rate (periodInvest / periodIncome), matching Saving Rate & income benchmark
+  const investmentRatio = periodIncome > 0 ? Math.max(0, periodInvest / periodIncome) : 0;
   const investmentScore = investTarget > 0 ? Math.min(25, (investmentRatio / investTarget) * 25) : 0;
 
   const scores = {
@@ -453,7 +395,10 @@ export async function calculateFinancialStats(
   const cashflowAccounts = accountsRaw
     .filter(acc => acc.tag === 'Cashflow')
     .map(acc => {
-      const balance = historicalBalanceByAccountId.get(acc.id) ?? 0;
+      let balance = round2(acc.type === 'LIABILITY' ? (acc.liability?.amount ?? 0) : (acc.asset?.amount ?? 0));
+      if (Math.abs(balance) < 0.005) {
+        balance = 0;
+      }
       return {
         id: acc.id,
         name: acc.name,
@@ -464,7 +409,7 @@ export async function calculateFinancialStats(
       };
     });
 
-  const periodCashRemaining = round2(periodIncome - periodExpense);
+  const periodNet = round2(periodIncome - periodExpense);
 
   return {
     currency: '฿',
@@ -472,7 +417,6 @@ export async function calculateFinancialStats(
       viewMode: effectiveViewMode,
       year: currentYear,
       month: currentMonth,
-      isHistorical,
       totalAssets: totalRealAssets,
       totalGoalAssets: totalGoalCollected,
       totalGoalTarget,
@@ -483,6 +427,7 @@ export async function calculateFinancialStats(
       monthlyExpense: currentMonthData.expense,
       periodIncome,
       periodExpense,
+      periodNet,
       periodSaving,
       periodGoalSaving,
       periodInvest,
@@ -495,9 +440,9 @@ export async function calculateFinancialStats(
         debtRatioTarget:      debtTarget,
         emergencyMonthsTarget: emergencyTarget,
       },
-      cashflowStatus: periodCashRemaining <= dangerZone
+      cashflowStatus: periodNet <= dangerZone
         ? 'DANGER'
-        : periodCashRemaining >= safeZone
+        : periodNet >= safeZone
           ? 'SAFE'
           : 'WATCH',
       savingRate: Number.isFinite(savingRate) ? Math.round(savingRate * 1000) / 10 : 0,

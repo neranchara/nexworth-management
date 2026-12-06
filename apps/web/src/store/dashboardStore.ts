@@ -37,18 +37,6 @@ function loadViewMode(): ViewMode {
   return 'annual';
 }
 
-function loadSelectedYear(): number {
-  if (typeof window === 'undefined') return new Date().getFullYear();
-  try {
-    const stored = localStorage.getItem('dashboardSelectedYear');
-    if (stored) {
-      const year = parseInt(stored);
-      if (!isNaN(year) && year >= 2000 && year <= 2100) return year;
-    }
-  } catch {}
-  return new Date().getFullYear();
-}
-
 interface DashboardState {
   stats: Stats | null;
   isLoading: boolean;
@@ -77,7 +65,8 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   error: null,
   lastUpdated: null,
 
-  selectedYear: loadSelectedYear(),
+  // NEX-104: Always start on the current calendar year & month (never get stuck on stale past years)
+  selectedYear: new Date().getFullYear(),
   selectedMonth: new Date().getMonth(),
   viewMode: loadViewMode(),
 
@@ -85,9 +74,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   setFilters: (year, month) => {
     set({ selectedYear: year, selectedMonth: month });
-    try {
-      localStorage.setItem('dashboardSelectedYear', String(year));
-    } catch {}
   },
 
   setViewMode: (mode) => {

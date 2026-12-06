@@ -326,6 +326,19 @@
     "viewAnnual": "ปีทั้งปี",
     "viewMonthly": "รายเดือน",
     "setBenchmark": "ตั้งค่าเป้าหมาย",
+    "liveBadge": "ณ ปัจจุบัน",
+    "zones": {
+      "portfolioTitle": "สถานะพอร์ตปัจจุบัน",
+      "periodTitle": "ผลการเงินประจำงวด",
+      "periodSubtitle": "กระแสเงินสดและวินัยการเงินตามช่วงเวลาที่เลือก"
+    },
+    "period": {
+      "income": "รายรับประจำงวด",
+      "expense": "รายจ่ายประจำงวด",
+      "net": "กระแสเงินสดสุทธิ",
+      "netHint": "รายรับ − รายจ่าย",
+      "savedInvested": "ออม/ลงทุนในงวด"
+    },
     "metrics": {
       "netWorth": "Net Worth (สินทรัพย์สุทธิ)",
       "netWorthLabel": "สินทรัพย์สุทธิ",
