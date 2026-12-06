@@ -33,6 +33,20 @@ You MUST ALWAYS follow these rules without any exception:
     - งานเล็กมาก (typo / docs / แก้กฎบรรทัดเดียว) อาจ commit ตรง `main` ได้หลัง `git pull`
     - กฎนี้ผูกกับ **ทุก agent/subagent ทุกค่าย** (Cursor, Claude Code, Codex, Copilot, Gemini, ฯลฯ) ที่แก้โค้ดใน repo นี้
     - (Solo Simplified Flow: branch from `main`, merge to `main`, no `develop`/`release/*`. Full detail in GIT_WORKFLOW.md.)
+13. **Mandatory 4-Layer Post-Code Testing Pipeline (API → UI → Headless Browser E2E)**: ทุกครั้งที่เขียนหรือแก้ไขโค้ดเสร็จ (ก่อนเปิด/merge PR หรือปิดงาน) **ทุก agent/subagent** ต้องเขียนและรันเทสตามลำดับขั้นตอนต่อไปนี้ให้ครบทั้ง **Unit Test**, **Functional Test**, **Integration Test**, และ **E2E Test**:
+    - **ขั้นที่ 1 — เทส Logic ฝั่ง API ก่อนเสมอ (Unit + Functional + Real-DB Integration Test)**:
+      - **Unit Test**: ทดสอบ pure logic, การคำนวณ, multiplier, validation schema, และ edge cases (`apps/api/src/tests/...`, Vitest)
+      - **Functional Test**: ทดสอบพฤติกรรม controller/endpoint, HTTP status, RBAC/IDOR, error handling (`apps/api/src/tests/controllers/...`)
+      - **Integration Test (Real PostgreSQL / Staging DB — ห้ามใช้ Prisma mock ตามข้อ #4, #9)**: ทดสอบผ่าน HTTP จริง (`Fastify server.inject`) → Controller → PostgreSQL จริง → ตรวจยอด/สถานะ DB และ concurrency (`FOR UPDATE`) แบบ non-destructive (สร้าง test org แยกและ cleanup ใน `afterAll`, ไฟล์ `apps/api/src/tests/*.integration.test.ts`)
+      - ตรวจ `npx tsc --noEmit` และ `npm run build:api` ให้ผ่าน 0 errors
+    - **ขั้นที่ 2 — เทสฝั่ง UI (Unit + Functional Component Test)**:
+      - **Unit / Component Test**: ทดสอบการ render, การจัดรูปแบบข้อมูล, ลำดับคอลัมน์, i18n keys, `data-testid`, และ state/helper (`apps/web/src/tests/*.test.tsx`, Vitest + Testing Library)
+      - **Functional UI Test**: ทดสอบ flow การใช้งานจริงบน component/page (filter, sort, form/modal submit, validation, save & add another, double-submit guard, permission)
+      - ตรวจ `npx tsc --noEmit` และ Web build ให้ผ่าน 0 errors
+    - **ขั้นที่ 3 — เทส UI ด้วย Browser แบบ Headless (Playwright Headless E2E Test)**:
+      - **E2E Test (Headless Browser)**: รัน automated browser แบบ **headless** (Playwright Chromium `--headless`, ยึดโครงสร้าง POM ตาม `docs/standards/playwright_automation_standard.md` และใช้ `data-testid` ตามข้อ #11) ทดสอบ end-to-end ครบ flow จริงตั้งแต่หน้า Web → API จริง → Staging/CI PostgreSQL DB (login, navigation, CRUD, reload persistence, visual/DOM assertions)
+    - **CI & Zero-Failure Gate**: ผูก test suites ที่เพิ่มเข้า `.github/workflows/ci.yml` เพื่อให้ GitHub Actions รันอัตโนมัติทุก PR; หากพังในขั้นใดต้องแก้ที่ต้นเหตุและรันซ้ำจนผ่านสีเขียว 100% (ข้อ #6, #8)
+    - (Mandatory post-code verification order for ALL agents: 1. API Logic [Unit + Functional + Real-Postgres Integration] → 2. UI [Unit + Functional Component] → 3. Headless Browser UI [Playwright E2E]. All 4 test layers must pass before closing/merging.)
 
 
 ---

@@ -467,7 +467,7 @@
 ### Done in code (do not rebuild — `NEX-38`, `NEX-40`–`NEX-90`)
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
-- `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (PR #49 open, CI green), `NEX-99` (PR open)
+- `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green)
 
 ### Immediate focus (`v3.5.0` / `v3.6.0` — `Todo` on Linear)
 1. **[NEX-100](https://linear.app/nexstra/issue/NEX-100)** (`v3.6.0`) — Master Data: Active/Inactive (Types/Banks), item counts (`_count`), and safe Reassign/Migrate
