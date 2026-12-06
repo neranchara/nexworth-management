@@ -237,8 +237,11 @@ test.describe('Dashboard Overview Headless E2E — 2-Zone Architecture & Period 
     const dash = new DashboardPage(page);
     await dash.goto();
 
-    // 1. Add Transaction button is removed from Dashboard header
+    // 1. Add Transaction button is removed & no nested vertical scroll container on cockpit root (NEX-105)
     await expect(dash.addTransactionBtn).toHaveCount(0);
+    const rootOverflowY = await dash.cockpitRoot.evaluate(el => getComputedStyle(el).overflowY);
+    expect(rootOverflowY).not.toBe('auto');
+    expect(rootOverflowY).not.toBe('scroll');
 
     // 2. Compact Gear icon toggles widgets cleanly
     await expect(dash.widgetsToggleBtn).toBeVisible();

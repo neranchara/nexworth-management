@@ -179,5 +179,10 @@ describe('DashboardCockpit - Header Cleanup, Widgets Gear, Cashflow Strip & Peri
     expect(screen.getByTestId('dashboard-kpi-card-investment-value').textContent).toBe('10.0%');
     expect(screen.getByTestId('dashboard-kpi-card-debt-value').textContent).toBe('19.1%');
     expect(screen.getByTestId('dashboard-kpi-card-emergency-value').textContent).toContain('9.9');
+
+    // NEX-105: No nested vertical scrollbar container inside DashboardCockpit
+    const root = screen.getByTestId('dashboard-cockpit-root');
+    expect(root.className).not.toContain('overflow-y-auto');
+    expect(root.className).not.toContain('custom-scrollbar');
   });
 });

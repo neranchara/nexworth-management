@@ -35,7 +35,7 @@ export default function KpiCard({ label, value, target, status, icon, higherIsBe
     <div
       data-testid={testId}
       className={clsx(
-      'p-4 rounded-[1.25rem] border flex flex-col gap-3 bg-navy/40 backdrop-blur-xl transition-all hover:bg-navy/60',
+      'p-3.5 rounded-[1.25rem] border flex flex-col gap-2 bg-navy/40 backdrop-blur-xl transition-all hover:bg-navy/60',
       s.border
     )}>
       <div className="flex items-center justify-between">

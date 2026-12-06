@@ -2,6 +2,7 @@ import { Locator, Page, expect } from '@playwright/test';
 import { BasePage } from './base.page';
 
 export class DashboardPage extends BasePage {
+  readonly cockpitRoot: Locator;
   readonly addTransactionBtn: Locator;
   readonly widgetsToggleBtn: Locator;
   readonly widgetsDropdown: Locator;
@@ -28,6 +29,7 @@ export class DashboardPage extends BasePage {
 
   constructor(page: Page) {
     super(page);
+    this.cockpitRoot = page.getByTestId('dashboard-cockpit-root');
     this.addTransactionBtn = page.getByTestId('add-transaction-btn');
     this.widgetsToggleBtn = page.getByTestId('dashboard-widgets-btn-toggle');
     this.widgetsDropdown = page.getByTestId('dashboard-widgets-menu-dropdown');

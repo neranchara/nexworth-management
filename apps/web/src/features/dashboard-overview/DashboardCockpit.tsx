@@ -141,12 +141,12 @@ export default function DashboardCockpit() {
   const bothPeriodCharts = widgetConfig.velocity && widgetConfig.radar;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto gap-6 pr-1 custom-scrollbar">
+    <div data-testid="dashboard-cockpit-root" className="flex flex-col gap-4 pb-6">
 
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* ZONE 1 · LIVE PORTFOLIO SNAPSHOT (Balance Sheet · As of Now)   */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-      <section data-testid="dashboard-zone-portfolio" className="flex flex-col gap-5 shrink-0">
+      <section data-testid="dashboard-zone-portfolio" className="flex flex-col gap-4 shrink-0">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="shrink-0">
@@ -168,8 +168,8 @@ export default function DashboardCockpit() {
         />
 
         {/* Core Balance Sheet Metrics */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <GlassCard interactive borderAccent="emerald" className="p-5 flex flex-col justify-between gap-3 group cursor-pointer" data-testid="dashboard-metric-card-networth">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <GlassCard interactive borderAccent="emerald" className="p-4 flex flex-col justify-between gap-2 group cursor-pointer" data-testid="dashboard-metric-card-networth">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[9px] font-black text-slate uppercase tracking-[0.2em]">{t('metrics.netWorth')}</span>
               <span data-testid="dashboard-live-badge" className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald bg-emerald/10 border border-emerald/20 px-2 py-0.5 rounded-full">
@@ -177,7 +177,7 @@ export default function DashboardCockpit() {
                 {t('liveBadge')}
               </span>
             </div>
-            <h3 data-testid="dashboard-metric-value-networth" className="text-3xl font-black text-white tracking-tighter">
+            <h3 data-testid="dashboard-metric-value-networth" className="text-2xl sm:text-3xl font-black text-white tracking-tighter">
               {formatBaht(netWorth)}
             </h3>
             <div className="text-[10px] text-emerald font-bold flex items-center gap-1.5">
@@ -185,23 +185,23 @@ export default function DashboardCockpit() {
             </div>
           </GlassCard>
 
-          <GlassCard interactive className="p-5 flex flex-col justify-between gap-3" data-testid="dashboard-metric-card-assets">
+          <GlassCard interactive className="p-4 flex flex-col justify-between gap-2" data-testid="dashboard-metric-card-assets">
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-black text-slate uppercase tracking-widest">{t('metrics.totalAssets')}</span>
               <Wallet size={14} className="text-emerald/50" />
             </div>
-            <p data-testid="dashboard-metric-value-assets" className="text-3xl font-black text-white tracking-tighter">
+            <p data-testid="dashboard-metric-value-assets" className="text-2xl sm:text-3xl font-black text-white tracking-tighter">
               {formatBaht(assets)}
             </p>
             <p className="text-[9px] text-slate font-bold">{t('metrics.totalAssetsLabel')}</p>
           </GlassCard>
 
-          <GlassCard interactive className="p-5 flex flex-col justify-between gap-3" data-testid="dashboard-metric-card-liabilities">
+          <GlassCard interactive className="p-4 flex flex-col justify-between gap-2" data-testid="dashboard-metric-card-liabilities">
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-black text-slate uppercase tracking-widest">{t('metrics.totalLiabilities')}</span>
               <CreditCard size={14} className="text-rose/50" />
             </div>
-            <p data-testid="dashboard-metric-value-liabilities" className="text-3xl font-black text-rose tracking-tighter">
+            <p data-testid="dashboard-metric-value-liabilities" className="text-2xl sm:text-3xl font-black text-rose tracking-tighter">
               {formatBaht(liabilities)}
             </p>
             <p className="text-[9px] text-slate font-bold">{t('metrics.totalLiabilitiesLabel')}</p>
@@ -210,14 +210,14 @@ export default function DashboardCockpit() {
 
         {/* Live Portfolio Breakdown: Asset Allocation + Financial Goals */}
         {showPortfolioWidgets && (
-          <div className="grid grid-cols-12 gap-5">
+          <div className="grid grid-cols-12 gap-4">
             {widgetConfig.allocation && (
               <GlassCard
-                className={clsx('p-5 flex flex-col relative overflow-hidden group h-72', bothPortfolioWidgets ? 'col-span-12 lg:col-span-5' : 'col-span-12')}
+                className={clsx('p-4 flex flex-col relative overflow-hidden group h-60', bothPortfolioWidgets ? 'col-span-12 lg:col-span-5' : 'col-span-12')}
                 data-testid="cockpit-allocation-card"
               >
                 <div className="absolute -right-10 -top-10 w-32 h-32 bg-emerald/5 rounded-full blur-2xl group-hover:bg-emerald/10 transition-colors duration-500 pointer-events-none" />
-                <div className="flex justify-between items-center mb-3 z-10 shrink-0">
+                <div className="flex justify-between items-center mb-2 z-10 shrink-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[10px] font-black text-slate uppercase tracking-widest">{t('widgets.allocation')}</h3>
                     <span className="text-[8px] font-bold text-slate bg-white/5 border border-white/10 px-1.5 py-0.5 rounded-full">
@@ -237,11 +237,11 @@ export default function DashboardCockpit() {
 
             {widgetConfig.goals && (
               <GlassCard
-                className={clsx('p-5 flex flex-col relative overflow-hidden group h-72', bothPortfolioWidgets ? 'col-span-12 lg:col-span-7' : 'col-span-12')}
+                className={clsx('p-4 flex flex-col relative overflow-hidden group h-60', bothPortfolioWidgets ? 'col-span-12 lg:col-span-7' : 'col-span-12')}
                 data-testid="cockpit-goals-card"
               >
                 <div className="absolute -right-10 -top-10 w-32 h-32 bg-blue-400/5 rounded-full blur-2xl group-hover:bg-blue-400/10 transition-colors duration-500 pointer-events-none" />
-                <div className="flex justify-between items-center mb-4 z-10 shrink-0">
+                <div className="flex justify-between items-center mb-3 z-10 shrink-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[10px] font-black text-slate uppercase tracking-widest">{t('widgets.goals')}</h3>
                     <span className="text-[8px] font-bold text-slate bg-white/5 border border-white/10 px-1.5 py-0.5 rounded-full">
@@ -250,7 +250,7 @@ export default function DashboardCockpit() {
                   </div>
                   <Target size={14} className="text-blue-400" />
                 </div>
-                <div className="flex-1 flex flex-col gap-4 overflow-y-auto pr-1 custom-scrollbar">
+                <div className="flex-1 flex flex-col gap-3 overflow-y-auto no-scrollbar">
                   {(stats?.goalTracking || []).map((goal) => (
                     <div key={goal.id} className="flex flex-col gap-1.5">
                       <div className="flex justify-between items-center">
@@ -280,7 +280,7 @@ export default function DashboardCockpit() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* ZONE 2 · PERIOD PERFORMANCE (Cashflow & KPIs · Period Filtered) */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-      <section data-testid="dashboard-zone-period" className="flex flex-col gap-5 pt-4 border-t border-white/10 shrink-0">
+      <section data-testid="dashboard-zone-period" className="flex flex-col gap-4 pt-3 border-t border-white/10 shrink-0">
         {/* Period Section Header + Filter Controls */}
         <div
           data-testid="dashboard-period-filter-bar"
@@ -351,7 +351,7 @@ export default function DashboardCockpit() {
 
         {/* Period Cashflow Summary Cards (Income / Expense / Net Cashflow) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <GlassCard className="p-4 flex flex-col justify-between gap-2" data-testid="dashboard-period-card-income">
+          <GlassCard className="p-3.5 flex flex-col justify-between gap-1.5" data-testid="dashboard-period-card-income">
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-black text-slate uppercase tracking-widest">{t('period.income')}</span>
               <ArrowDownLeft size={14} className="text-emerald" />
@@ -361,7 +361,7 @@ export default function DashboardCockpit() {
             </p>
           </GlassCard>
 
-          <GlassCard className="p-4 flex flex-col justify-between gap-2" data-testid="dashboard-period-card-expense">
+          <GlassCard className="p-3.5 flex flex-col justify-between gap-1.5" data-testid="dashboard-period-card-expense">
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-black text-slate uppercase tracking-widest">{t('period.expense')}</span>
               <ArrowUpRight size={14} className="text-rose" />
@@ -371,7 +371,7 @@ export default function DashboardCockpit() {
             </p>
           </GlassCard>
 
-          <GlassCard className="p-4 flex flex-col justify-between gap-2" data-testid="dashboard-period-card-net">
+          <GlassCard className="p-3.5 flex flex-col justify-between gap-1.5" data-testid="dashboard-period-card-net">
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-black text-slate uppercase tracking-widest">{t('period.net')}</span>
               <Scale size={14} className={periodNet >= 0 ? 'text-emerald/80' : 'text-rose/80'} />
@@ -403,7 +403,7 @@ export default function DashboardCockpit() {
             {t('setBenchmark')}
           </button>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 -mt-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 -mt-2">
           <KpiCard
             testId="dashboard-kpi-card-saving"
             label={t('kpi.savingRate')}
@@ -442,14 +442,14 @@ export default function DashboardCockpit() {
 
         {/* Period Charts: Performance Velocity + Capital Health Radar */}
         {showPeriodCharts && (
-          <div className="grid grid-cols-12 gap-5">
+          <div className="grid grid-cols-12 gap-4">
             {widgetConfig.velocity && (
               <GlassCard
                 interactive
-                className={clsx('p-6 flex flex-col h-80', bothPeriodCharts ? 'col-span-12 lg:col-span-8' : 'col-span-12')}
+                className={clsx('p-5 flex flex-col h-64', bothPeriodCharts ? 'col-span-12 lg:col-span-8' : 'col-span-12')}
                 data-testid="cockpit-velocity-card"
               >
-                <div className="flex justify-between items-center mb-4 shrink-0">
+                <div className="flex justify-between items-center mb-3 shrink-0">
                   <div>
                     <h3 className="text-sm font-black text-white uppercase tracking-widest">{t('widgets.velocity')}</h3>
                     <p className="text-[9px] text-slate mt-0.5 uppercase tracking-tighter">{t('widgets.velocitySubtitle')}</p>
@@ -473,10 +473,10 @@ export default function DashboardCockpit() {
             {widgetConfig.radar && (
               <GlassCard
                 interactive
-                className={clsx('p-5 flex flex-col items-center h-80', bothPeriodCharts ? 'col-span-12 lg:col-span-4' : 'col-span-12')}
+                className={clsx('p-4 flex flex-col items-center h-64', bothPeriodCharts ? 'col-span-12 lg:col-span-4' : 'col-span-12')}
                 data-testid="cockpit-radar-card"
               >
-                <div className="w-full flex items-center justify-between mb-3 shrink-0">
+                <div className="w-full flex items-center justify-between mb-2 shrink-0">
                   <h3 className="text-[10px] font-black text-slate uppercase tracking-widest">{t('widgets.radar')}</h3>
                   <Activity size={14} className="text-emerald animate-pulse" />
                 </div>
