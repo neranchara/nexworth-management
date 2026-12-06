@@ -79,7 +79,7 @@ async function calculateFinancialStats(
   
   const [accountsRaw, transactions, goalsRaw, configRecord] = await Promise.all([
     prisma.account.findMany({ 
-      where: { organizationId },
+      where: { organizationId, isActive: true },
       include: { asset: true, liability: true }
     }),
     prisma.transaction.findMany({ 

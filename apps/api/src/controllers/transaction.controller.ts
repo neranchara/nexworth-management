@@ -223,7 +223,18 @@ export const listTransactionsHandler = async (request: FastifyRequest, reply: Fa
         asset: true,
         liability: true,
         category: { include: { type: true } },
-        type: true
+        type: true,
+        linkedTransaction: {
+          select: {
+            id: true,
+            accountId: true,
+            categoryId: true,
+            typeId: true,
+            direction: true,
+            category: { select: { id: true, name: true, systemKey: true, typeId: true } },
+            type: { select: { id: true, behavior: true, isExpenseLike: true } },
+          },
+        },
       },
       orderBy: { date: 'desc' },
     });
@@ -505,9 +516,9 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
     const user = request.user as { sub: string, organizationId: string };
     const { id } = request.params as { id: string };
     const body = transactionSchema.parse(request.body);
-    let { 
-      accountId: reqAccountId, fromAccountId, toAccountId, categoryId, typeId, 
-      amount, description, date, actualDate, note, direction 
+    let {
+      accountId: reqAccountId, fromAccountId, toAccountId, categoryId, typeId,
+      amount, description, date, actualDate, note, direction
     } = body;
 
     // Date Sanitization
@@ -518,296 +529,307 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
 
     amount = Math.abs(amount);
 
-    const existing = await prisma.transaction.findUnique({ where: { id } });
-    if (!existing || existing.organizationId !== user.organizationId) {
-      return reply.status(404).send({ error: 'Transaction not found or unauthorized' });
-    }
-
-    const category = await prisma.transactionCategory.findFirst({ 
-      where: { 
-        id: categoryId!,
-        organizationId: user.organizationId // IDOR Protection
-      }, 
-      include: { type: true } 
-    });
-    if (!category) return reply.status(404).send({ error: 'Category not found or unauthorized' });
-    
-    typeId = typeId || category.typeId;
-    const categoryBehavior = category.type?.behavior;
-
-    // Sync linked transaction
-    const linked = existing.linkedTransactionId 
-      ? await prisma.transaction.findUnique({ where: { id: existing.linkedTransactionId } }) 
-      : null;
-
-    const existingType = await prisma.transactionType.findUnique({ where: { id: existing.typeId } });
-    const behavior = existingType?.behavior;
-    const isExistingExpense = (existingType?.isExpenseLike) ?? (behavior === 'EXPENSE' || behavior === 'DEBT');
-
-    const isTransferIntent = !!(fromAccountId && toAccountId) && !!(categoryBehavior);
-    const wasTransfer = !!linked;
-    console.log('[DEBUG-UPDATE] id:', existing.id);
-    console.log('[DEBUG-UPDATE] fromAccountId:', fromAccountId, 'toAccountId:', toAccountId);
-    console.log('[DEBUG-UPDATE] categoryBehavior:', categoryBehavior);
-    console.log('[DEBUG-UPDATE] isTransferIntent:', isTransferIntent, 'wasTransfer:', wasTransfer);
-
-    // --- Category Routing for Transfers ---
-    let primaryCategoryId: string = categoryId!;
-    let primaryTypeId: string = (typeId as string);
-    let linkedCategoryId: string | undefined = undefined;
-    let linkedTypeId: string | undefined = undefined;
-
-    if (wasTransfer && isTransferIntent) {
-      let behaviorToUse = categoryBehavior;
-      const targetToAccountId = toAccountId || (isExistingExpense ? linked!.accountId : existing.accountId);
-      
-      const toAccount = await prisma.account.findUnique({ where: { id: targetToAccountId } });
-      if (toAccount && !toAccount.isPersonal && behaviorToUse !== 'INVESTMENT') {
-        behaviorToUse = 'EXPENSE';
+    const lookupAccountRecordIds = async (tx: any, targetAccId: string) => {
+      let resolvedAssetId: string | null = null;
+      let resolvedLiabilityId: string | null = null;
+      const acc = await tx.account.findUnique({ where: { id: targetAccId } });
+      if (acc) {
+        if (acc.type === 'LIABILITY') {
+          const l = await tx.liability.findUnique({ where: { accountId: targetAccId } });
+          resolvedLiabilityId = l?.id || null;
+        } else {
+          const a = await tx.asset.findUnique({ where: { accountId: targetAccId } });
+          resolvedAssetId = a?.id || null;
+        }
       }
+      return { acc, assetId: resolvedAssetId, liabilityId: resolvedLiabilityId };
+    };
+
+    const syncLoanRecordUpdate = async (tx: any, tRecord: any) => {
+      const recBehavior = tRecord.category?.type?.behavior || tRecord.type?.behavior;
+      if (recBehavior === 'LOAN_BORROW') {
+        const loanData = {
+          organizationId: tRecord.organizationId,
+          userId: tRecord.userId,
+          accountId: tRecord.accountId,
+          name: tRecord.description || 'Loan from ' + (tRecord.account?.name || 'Account'),
+          totalAmount: tRecord.amount,
+          date: tRecord.date,
+          actualDate: tRecord.actualDate || tRecord.date,
+        };
+
+        if (tRecord.loanId) {
+          await tx.loan.update({ where: { id: tRecord.loanId }, data: loanData });
+        } else {
+          const loan = await tx.loan.create({
+            data: { ...loanData, status: 'ACTIVE', code: 'L' + Math.floor(1000 + Math.random() * 9000) }
+          });
+          await tx.transaction.update({ where: { id: tRecord.id }, data: { loanId: loan.id } });
+          if (tRecord.linkedTransactionId) {
+            await tx.transaction.update({ where: { id: tRecord.linkedTransactionId }, data: { loanId: loan.id } });
+          }
+        }
+      } else if (tRecord.loanId) {
+        const oldLoanId = tRecord.loanId;
+        await tx.transaction.updateMany({ where: { loanId: oldLoanId }, data: { loanId: null } });
+        await tx.loan.delete({ where: { id: oldLoanId } });
+      }
+    };
+
+    const txOutcome = await prisma.$transaction(async (tx) => {
+      // NEX-98: Lock the target transaction and its transfer partner in deterministic id order
+      // BEFORE reading mutable state so concurrent double-submits serialize cleanly and never
+      // reverse/apply stale balances twice.
+      if (typeof (tx as any).$queryRaw === 'function') {
+        await (tx as any).$queryRaw`
+          SELECT id FROM "Transaction"
+          WHERE id = ${id}
+             OR id = (SELECT "linkedTransactionId" FROM "Transaction" WHERE id = ${id})
+             OR "linkedTransactionId" = ${id}
+          ORDER BY id ASC
+          FOR UPDATE
+        `;
+      }
+
+      const existing = await tx.transaction.findUnique({ where: { id } });
+      if (!existing || existing.organizationId !== user.organizationId) {
+        return { errorStatus: 404 as const, error: 'Transaction not found or unauthorized' };
+      }
+
+      const category = await tx.transactionCategory.findFirst({
+        where: {
+          id: categoryId!,
+          organizationId: user.organizationId // IDOR Protection
+        },
+        include: { type: true }
+      });
+      if (!category) {
+        return { errorStatus: 404 as const, error: 'Category not found or unauthorized' };
+      }
+
+      const resolvedTypeId = (typeId || category.typeId) as string;
+      const categoryBehavior = category.type?.behavior;
+
+      const linked = existing.linkedTransactionId
+        ? await tx.transaction.findUnique({ where: { id: existing.linkedTransactionId } })
+        : null;
+
+      const existingType = await tx.transactionType.findUnique({ where: { id: existing.typeId } });
+      const existingBehavior = existingType?.behavior;
+
+      // NEX-98: Trust persisted `existing.direction` first instead of `isExpenseLike` so editing
+      // a transfer never flips FROM <-> TO legs across accounts.
+      const isExistingFrom =
+        existing.direction === 'FROM'
+          ? true
+          : existing.direction === 'TO'
+            ? false
+            : ((existingType?.isExpenseLike) ?? (existingBehavior === 'EXPENSE' || existingBehavior === 'DEBT'));
+
+      const isTransferIntent = !!(fromAccountId && toAccountId) && !!(categoryBehavior);
+      const wasTransfer = !!linked;
 
       const catTypeMeta = categoryBehavior ? BEHAVIOR_METADATA[categoryBehavior] : null;
-      const isRequestedExpenseLike = category?.type?.isExpenseLike ?? catTypeMeta?.isExpenseLike ?? false;
+      const isRequestedExpenseLike = category.type?.isExpenseLike ?? catTypeMeta?.isExpenseLike ?? false;
 
-      if (isExistingExpense) {
-        // --- WE ARE UPDATING THE "FROM" LEG (Primary for Expenses) ---
+      // Resolve transfer leg categories identically to createTransactionHandler (including LIABILITY_PAYMENT)
+      const resolveTransferLegCategories = async (destAccountId: string) => {
+        const destAccount = await tx.account.findUnique({ where: { id: destAccountId } });
+        const isToLiability = destAccount?.type === 'LIABILITY';
+        const liabilityPaymentCat = isToLiability
+          ? await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.LIABILITY_PAYMENT_SYS, 'ชำระบัตรเครดิต', 'LIABILITY_PAYMENT', user.organizationId)
+          : null;
+        if (isToLiability && !liabilityPaymentCat) {
+          throw new Error('Cannot find or create LIABILITY_PAYMENT category');
+        }
+
         if (isRequestedExpenseLike) {
-           primaryCategoryId = categoryId!;
-           primaryTypeId = typeId!;
-           const transferInCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
-           if (!transferInCat) throw new Error('Cannot find or create TRANSFER_IN category');
-           linkedCategoryId = transferInCat.id;
-           linkedTypeId = transferInCat.typeId;
+          const toCat = liabilityPaymentCat || await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
+          if (!toCat) throw new Error('Cannot find or create TRANSFER_IN category');
+          return {
+            fromCatId: categoryId!,
+            fromTypeId: resolvedTypeId,
+            toCatId: toCat.id,
+            toTypeId: toCat.typeId,
+          };
         } else {
-           // USER CHANGED TYPE FROM EXPENSE TO INVESTMENT/SAVING/INCOME.
-           const transferOutCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
-           if (!transferOutCat) throw new Error('Cannot find or create TRANSFER_OUT category');
-           primaryCategoryId = transferOutCat.id;
-           primaryTypeId = transferOutCat.typeId;
-           linkedCategoryId = categoryId || undefined;
-           linkedTypeId = typeId || undefined;
+          const fromCat = await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
+          if (!fromCat) throw new Error('Cannot find or create TRANSFER_OUT category');
+          return {
+            fromCatId: fromCat.id,
+            fromTypeId: fromCat.typeId,
+            toCatId: liabilityPaymentCat?.id || categoryId!,
+            toTypeId: liabilityPaymentCat?.typeId || resolvedTypeId,
+          };
+        }
+      };
+
+      let targetPrimaryAccountId: string;
+      let primaryCategoryId: string = categoryId!;
+      let primaryTypeId: string = resolvedTypeId;
+      let primaryDirection: 'FROM' | 'TO';
+
+      let targetLinkedAccountId: string | null = null;
+      let linkedCategoryId: string | undefined = undefined;
+      let linkedTypeId: string | undefined = undefined;
+      let linkedDirection: 'FROM' | 'TO' | null = null;
+
+      if (isTransferIntent) {
+        const resolvedFromAccId = fromAccountId || (isExistingFrom ? existing.accountId : linked?.accountId) || existing.accountId;
+        const resolvedToAccId = toAccountId || (isExistingFrom ? linked?.accountId : existing.accountId) || existing.accountId;
+        const legCats = await resolveTransferLegCategories(resolvedToAccId);
+
+        if (isExistingFrom) {
+          targetPrimaryAccountId = resolvedFromAccId;
+          primaryDirection = 'FROM';
+          primaryCategoryId = legCats.fromCatId;
+          primaryTypeId = legCats.fromTypeId;
+
+          targetLinkedAccountId = resolvedToAccId;
+          linkedDirection = 'TO';
+          linkedCategoryId = legCats.toCatId;
+          linkedTypeId = legCats.toTypeId;
+        } else {
+          targetPrimaryAccountId = resolvedToAccId;
+          primaryDirection = 'TO';
+          primaryCategoryId = legCats.toCatId;
+          primaryTypeId = legCats.toTypeId;
+
+          targetLinkedAccountId = resolvedFromAccId;
+          linkedDirection = 'FROM';
+          linkedCategoryId = legCats.fromCatId;
+          linkedTypeId = legCats.fromTypeId;
         }
       } else {
-        // --- WE ARE UPDATING THE "TO" LEG (Primary for Income/Investments) ---
-        if (isRequestedExpenseLike) {
-           // USER CHANGED TYPE FROM INVESTMENT/INCOME TO EXPENSE.
-           const transferInCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
-           if (!transferInCat) throw new Error('Cannot find or create TRANSFER_IN category');
-           primaryCategoryId = transferInCat.id;
-           primaryTypeId = transferInCat.typeId;
-           linkedCategoryId = categoryId || undefined;
-           linkedTypeId = typeId || undefined;
+        targetPrimaryAccountId = (reqAccountId || fromAccountId || toAccountId || existing.accountId) as string;
+        if (direction === 'FROM' || direction === 'TO') {
+          primaryDirection = direction;
+        } else if (fromAccountId && !toAccountId) {
+          primaryDirection = 'FROM';
+        } else if (toAccountId && !fromAccountId) {
+          primaryDirection = 'TO';
         } else {
-           primaryCategoryId = categoryId!;
-           primaryTypeId = typeId!;
-           const transferOutCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
-           if (!transferOutCat) throw new Error('Cannot find or create TRANSFER_OUT category');
-           linkedCategoryId = transferOutCat.id;
-           linkedTypeId = transferOutCat.typeId;
+          // Derive from the NEW category's type (not stale existingType)
+          const newDefaultDir = category.type?.defaultDirection ?? catTypeMeta?.defaultDirection ?? 'OUTBOUND';
+          primaryDirection = newDefaultDir === 'INBOUND' ? 'TO' : 'FROM';
         }
       }
-    }
 
-    let targetPrimaryAccountId = reqAccountId || (isExistingExpense ? fromAccountId : toAccountId) || toAccountId || fromAccountId || existing.accountId;
-    
-    let assetId: string | null = null;
-    let liabilityId: string | null = null;
-    const account = await prisma.account.findUnique({ where: { id: targetPrimaryAccountId as string } });
-    if (account) {
-      if (account.type === 'LIABILITY') {
-        const l = await prisma.liability.findUnique({ where: { accountId: targetPrimaryAccountId as string } });
-        liabilityId = l?.id || null;
-      } else {
-        const a = await prisma.asset.findUnique({ where: { accountId: targetPrimaryAccountId as string } });
-        assetId = a?.id || null;
+      const { assetId, liabilityId } = await lookupAccountRecordIds(tx, targetPrimaryAccountId);
+
+      // 1. Reverse old balances using fresh locked rows
+      await adjustAccountBalance(existing.accountId, existing.amount, existing.typeId, existing.direction, true, tx);
+      if (linked) {
+        await adjustAccountBalance(linked.accountId, linked.amount, linked.typeId, linked.direction, true, tx);
       }
-    }
 
-    const result = await prisma.$transaction(async (tx) => {
-        // Reverse old balances using transaction client
-        await adjustAccountBalance(existing.accountId, existing.amount, existing.typeId, existing.direction, true, tx);
-        if (linked) {
-          await adjustAccountBalance(linked.accountId, linked.amount, linked.typeId, linked.direction, true, tx);
+      // 2. Update primary leg
+      const updatedPrimary = await tx.transaction.update({
+        where: { id: existing.id },
+        data: {
+          accountId: targetPrimaryAccountId,
+          categoryId: primaryCategoryId,
+          amount,
+          description: description !== undefined ? (description || null) : undefined,
+          note: note !== undefined ? (note || null) : undefined,
+          typeId: primaryTypeId,
+          assetId,
+          liabilityId,
+          date: date ? new Date(date) : (existing.date as Date),
+          actualDate: actualDate !== undefined ? (actualDate ? new Date(actualDate) : null) : existing.actualDate,
+          linkedTransactionId: (wasTransfer && !isTransferIntent) ? null : existing.linkedTransactionId,
+          direction: primaryDirection,
+          taxAmount: body.taxAmount !== undefined ? body.taxAmount : existing.taxAmount,
+          taxType: body.taxType !== undefined ? body.taxType : existing.taxType,
+          transactionType: body.transactionType !== undefined ? body.transactionType : existing.transactionType,
+        },
+        include: {
+          account: { include: { bank: { select: { name: true, color: true } } } },
+          asset: true,
+          liability: true,
+          category: { include: { type: true } },
+          type: true
         }
+      });
 
-        const updatedPrimary = await tx.transaction.update({
-          where: { id },
+      // 3. Handle transfer leg creation / deletion / update and apply new balances
+      if (isTransferIntent && !wasTransfer) {
+        if (!targetLinkedAccountId) throw new Error('Missing linked account ID for transfer conversion');
+        const { assetId: linkedAssetId, liabilityId: linkedLiabilityId } = await lookupAccountRecordIds(tx, targetLinkedAccountId);
+
+        const newLeg = await tx.transaction.create({
           data: {
-            accountId: targetPrimaryAccountId as string,
-            categoryId: primaryCategoryId,
-            amount: amount,
-            description: description || undefined,
-            note: note || undefined,
-            typeId: primaryTypeId,
-            assetId: assetId || undefined,
-            liabilityId: liabilityId || undefined,
-            date: date ? new Date(date) : (existing.date as Date),
-            actualDate: actualDate !== undefined ? (actualDate ? new Date(actualDate) : null) : existing.actualDate,
-            linkedTransactionId: (wasTransfer && !isTransferIntent) ? null : existing.linkedTransactionId,
-            direction: (direction as string) || (!isTransferIntent ? ((existingType?.defaultDirection ?? BEHAVIOR_METADATA[behavior || '']?.defaultDirection) === 'OUTBOUND' ? 'FROM' : 'TO') : (isExistingExpense ? 'FROM' : 'TO')),
-            taxAmount: body.taxAmount !== undefined ? body.taxAmount : existing.taxAmount,
-            taxType: body.taxType !== undefined ? body.taxType : existing.taxType,
-            transactionType: body.transactionType !== undefined ? body.transactionType : existing.transactionType,
-          },
-          include: {
-            account: { include: { bank: { select: { name: true, color: true } } } },
-            asset: true,
-            liability: true,
-            category: { include: { type: true } },
-            type: true
+            accountId: targetLinkedAccountId,
+            categoryId: linkedCategoryId!,
+            typeId: linkedTypeId!,
+            userId: user.sub,
+            organizationId: user.organizationId,
+            amount: updatedPrimary.amount,
+            description: updatedPrimary.description,
+            note: updatedPrimary.note,
+            date: updatedPrimary.date,
+            actualDate: updatedPrimary.actualDate,
+            assetId: linkedAssetId,
+            liabilityId: linkedLiabilityId,
+            linkedTransactionId: updatedPrimary.id,
+            direction: linkedDirection!,
           }
         });
 
-    const syncLoanRecordUpdate = async (tx: any, tRecord: any) => {
-        const behavior = tRecord.category?.type?.behavior || tRecord.type?.behavior;
-        if (behavior === 'LOAN_BORROW') {
-            const loanData = {
-                organizationId: tRecord.organizationId,
-                userId: tRecord.userId,
-                accountId: tRecord.accountId,
-                name: tRecord.description || 'Loan from ' + (tRecord.account?.name || 'Account'),
-                totalAmount: tRecord.amount,
-                date: tRecord.date,
-                actualDate: tRecord.actualDate || tRecord.date,
-            };
+        const finalUpdatedPrimary = await tx.transaction.update({
+          where: { id: updatedPrimary.id },
+          data: { linkedTransactionId: newLeg.id },
+          include: { category: { include: { type: true } }, account: true, type: true }
+        });
 
-            if (tRecord.loanId) {
-                await tx.loan.update({ where: { id: tRecord.loanId }, data: loanData });
-            } else {
-                const loan = await tx.loan.create({
-                    data: { ...loanData, status: 'ACTIVE', code: 'L' + Math.floor(1000 + Math.random() * 9000) }
-                });
-                await tx.transaction.update({ where: { id: tRecord.id }, data: { loanId: loan.id } });
-                if (tRecord.linkedTransactionId) {
-                    await tx.transaction.update({ where: { id: tRecord.linkedTransactionId }, data: { loanId: loan.id } });
-                }
-            }
-        } else if (tRecord.loanId) {
-            const oldLoanId = tRecord.loanId;
-            await tx.transaction.updateMany({ where: { loanId: oldLoanId }, data: { loanId: null } });
-            await tx.loan.delete({ where: { id: oldLoanId } });
-        }
-    };
+        await adjustAccountBalance(finalUpdatedPrimary.accountId, finalUpdatedPrimary.amount, finalUpdatedPrimary.typeId, finalUpdatedPrimary.direction, false, tx);
+        await adjustAccountBalance(newLeg.accountId, newLeg.amount, newLeg.typeId, newLeg.direction, false, tx);
+        await syncLoanRecordUpdate(tx, finalUpdatedPrimary);
+        return { transaction: finalUpdatedPrimary };
 
-    if (isTransferIntent && !wasTransfer) {
-      console.log('[DEBUG-UPDATE] CONVERSION: Single -> Transfer');
-      let targetLinkedAccountId = isExistingExpense ? toAccountId : fromAccountId;
-      if (!targetLinkedAccountId) throw new Error("Missing linked account ID for transfer conversion");
+      } else if (wasTransfer && !isTransferIntent) {
+        await tx.transaction.delete({ where: { id: linked!.id } });
+        await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
+        await syncLoanRecordUpdate(tx, updatedPrimary);
+        return { transaction: updatedPrimary };
 
-      let linkedAssetId: string | null = null;
-      let linkedLiabilityId: string | null = null;
-      const linkedAccount = await tx.account.findUnique({ where: { id: targetLinkedAccountId } });
-      if (linkedAccount) {
-        if (linkedAccount.type === 'LIABILITY') {
-          const l = await tx.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
-          linkedLiabilityId = l?.id || null;
-        } else {
-          const a = await tx.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
-          linkedAssetId = a?.id || null;
-        }
-      }
+      } else if (wasTransfer && isTransferIntent) {
+        const finalLinkedAccId = targetLinkedAccountId || linked!.accountId;
+        const { assetId: linkedAssetId, liabilityId: linkedLiabilityId } = await lookupAccountRecordIds(tx, finalLinkedAccId);
 
-      let newLegTypeId: string;
-      let newLegCategoryId: string;
+        const updatedLinked = await tx.transaction.update({
+          where: { id: linked!.id },
+          data: {
+            accountId: finalLinkedAccId,
+            amount: updatedPrimary.amount,
+            date: updatedPrimary.date,
+            actualDate: updatedPrimary.actualDate,
+            description: updatedPrimary.description,
+            assetId: linkedAssetId,
+            liabilityId: linkedLiabilityId,
+            categoryId: linkedCategoryId !== undefined ? linkedCategoryId : linked!.categoryId,
+            typeId: linkedTypeId !== undefined ? linkedTypeId : linked!.typeId,
+            direction: linkedDirection!,
+          }
+        });
 
-      const catMeta = categoryBehavior ? BEHAVIOR_METADATA[categoryBehavior] : null;
-      const isReqExpenseLike = category?.type?.isExpenseLike ?? catMeta?.isExpenseLike ?? false;
+        await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
+        await adjustAccountBalance(finalLinkedAccId, updatedPrimary.amount, updatedLinked.typeId, updatedLinked.direction, false, tx);
+        await syncLoanRecordUpdate(tx, updatedPrimary);
+        return { transaction: updatedPrimary };
 
-      if (isExistingExpense) {
-        if (isReqExpenseLike) {
-          const transferInCat = await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
-          if (!transferInCat) throw new Error('Cannot find or create TRANSFER_IN category');
-          newLegTypeId = transferInCat.typeId;
-          newLegCategoryId = transferInCat.id;
-        } else {
-          newLegCategoryId = categoryId!;
-          newLegTypeId = typeId!;
-        }
       } else {
-        const transferOutCat = await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
-        if (!transferOutCat) throw new Error('Cannot find or create TRANSFER_OUT category');
-        newLegTypeId = transferOutCat.typeId;
-        newLegCategoryId = transferOutCat.id;
+        await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
+        await syncLoanRecordUpdate(tx, updatedPrimary);
+        return { transaction: updatedPrimary };
       }
-
-      const newLeg = await tx.transaction.create({
-        data: {
-          accountId: targetLinkedAccountId,
-          categoryId: newLegCategoryId,
-          typeId: newLegTypeId,
-          userId: user.sub,
-          organizationId: user.organizationId,
-          amount: updatedPrimary.amount,
-          description: updatedPrimary.description,
-          note: updatedPrimary.note,
-          date: updatedPrimary.date,
-          actualDate: updatedPrimary.actualDate,
-          assetId: linkedAssetId,
-          liabilityId: linkedLiabilityId,
-          linkedTransactionId: updatedPrimary.id,
-          direction: isExistingExpense ? 'TO' : 'FROM'
-        }
-      });
-
-      const finalUpdatedPrimary = await tx.transaction.update({
-        where: { id: updatedPrimary.id },
-        data: { linkedTransactionId: newLeg.id },
-        include: { category: { include: { type: true } }, account: true, type: true }
-      });
-
-      await adjustAccountBalance(finalUpdatedPrimary.accountId, finalUpdatedPrimary.amount, finalUpdatedPrimary.typeId, finalUpdatedPrimary.direction, false, tx);
-      await adjustAccountBalance(newLeg.accountId, newLeg.amount, newLeg.typeId, newLeg.direction, false, tx);
-      await syncLoanRecordUpdate(tx, finalUpdatedPrimary);
-      return finalUpdatedPrimary;
-
-    } else if (wasTransfer && !isTransferIntent) {
-      await tx.transaction.delete({ where: { id: linked!.id } });
-      await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
-      await syncLoanRecordUpdate(tx, updatedPrimary);
-
-    } else if (wasTransfer && isTransferIntent) {
-      const targetLinkedAccountId = (isExistingExpense ? toAccountId : fromAccountId) || linked!.accountId;
-      
-      let linkedAssetId: string | null = null;
-      let linkedLiabilityId: string | null = null;
-      const linkedAccount = await tx.account.findUnique({ where: { id: targetLinkedAccountId } });
-      if (linkedAccount) {
-        if (linkedAccount.type === 'LIABILITY') {
-          const l = await tx.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
-          linkedLiabilityId = l?.id || null;
-        } else {
-          const a = await tx.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
-          linkedAssetId = a?.id || null;
-        }
-      }
-
-      const updatedLinked = await tx.transaction.update({
-        where: { id: linked!.id },
-        data: { 
-          accountId: targetLinkedAccountId,
-          amount: updatedPrimary.amount, 
-          date: updatedPrimary.date, 
-          actualDate: updatedPrimary.actualDate,
-          description: updatedPrimary.description,
-          assetId: linkedAssetId,
-          liabilityId: linkedLiabilityId,
-          categoryId: linkedCategoryId !== undefined ? linkedCategoryId : linked!.categoryId,
-          typeId: linkedTypeId !== undefined ? linkedTypeId : linked!.typeId,
-          direction: isExistingExpense ? 'TO' : 'FROM'
-        }
-      });
-      
-      await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
-      await adjustAccountBalance(targetLinkedAccountId, updatedPrimary.amount, updatedLinked.typeId, updatedLinked.direction, false, tx);
-      await syncLoanRecordUpdate(tx, updatedPrimary);
-    } else {
-      await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
-      await syncLoanRecordUpdate(tx, updatedPrimary);
-    }
-    return updatedPrimary;
     });
 
-    return reply.send({ message: 'Transaction updated (v2)', transaction: result });
+    if ('errorStatus' in txOutcome) {
+      return reply.status(txOutcome.errorStatus as number).send({ error: txOutcome.error });
+    }
+
+    return reply.send({ message: 'Transaction updated (v2)', transaction: txOutcome.transaction });
   } catch (error) {
     if (error instanceof z.ZodError) return reply.status(400).send({ error: error.format() });
     request.log.error(error);
@@ -820,29 +842,54 @@ export const deleteTransactionHandler = async (request: FastifyRequest, reply: F
     const user = request.user as { sub: string, organizationId: string };
     const { id } = request.params as { id: string };
 
-    const existing = await prisma.transaction.findUnique({ where: { id } });
-    if (!existing || existing.organizationId !== user.organizationId) {
+    const deleted = await prisma.$transaction(async (tx) => {
+      // NEX-98: Lock the target row and any linked transfer partner in deterministic id order
+      // before checking existence so concurrent deletes cannot double-reverse balances.
+      if (typeof (tx as any).$queryRaw === 'function') {
+        await (tx as any).$queryRaw`
+          SELECT id FROM "Transaction"
+          WHERE id = ${id}
+             OR id = (SELECT "linkedTransactionId" FROM "Transaction" WHERE id = ${id})
+             OR "linkedTransactionId" = ${id}
+          ORDER BY id ASC
+          FOR UPDATE
+        `;
+      }
+
+      const existing = await tx.transaction.findUnique({ where: { id } });
+      if (!existing || existing.organizationId !== user.organizationId) {
+        return false;
+      }
+
+      if (existing.loanId) {
+        const oldLoanId = existing.loanId;
+        await tx.transaction.updateMany({ where: { loanId: oldLoanId }, data: { loanId: null } });
+        await tx.loan.delete({ where: { id: oldLoanId } });
+      }
+
+      const linked = existing.linkedTransactionId
+        ? await tx.transaction.findUnique({ where: { id: existing.linkedTransactionId } })
+        : null;
+
+      if (linked) {
+        await tx.transaction.update({ where: { id: existing.id }, data: { linkedTransactionId: null } });
+        await tx.transaction.update({ where: { id: linked.id }, data: { linkedTransactionId: null } });
+      }
+
+      await tx.transaction.delete({ where: { id: existing.id } });
+      await adjustAccountBalance(existing.accountId, existing.amount, existing.typeId, existing.direction, true, tx);
+
+      if (linked) {
+        await tx.transaction.delete({ where: { id: linked.id } });
+        await adjustAccountBalance(linked.accountId, linked.amount, linked.typeId, linked.direction, true, tx);
+      }
+
+      return true;
+    });
+
+    if (!deleted) {
       return reply.status(404).send({ error: 'Transaction not found or unauthorized' });
     }
-
-    await prisma.$transaction(async (tx) => {
-      if (existing.loanId) {
-          const oldLoanId = existing.loanId;
-          await tx.transaction.updateMany({ where: { loanId: oldLoanId }, data: { loanId: null } });
-          await tx.loan.delete({ where: { id: oldLoanId } });
-      }
-
-      await tx.transaction.delete({ where: { id } });
-      await adjustAccountBalance(existing.accountId, existing.amount, existing.typeId, existing.direction, true, tx);
-   
-      if (existing.linkedTransactionId) {
-        const linked = await tx.transaction.findUnique({ where: { id: existing.linkedTransactionId } });
-        if (linked) {
-           await tx.transaction.delete({ where: { id: linked.id } });
-           await adjustAccountBalance(linked.accountId, linked.amount, linked.typeId, linked.direction, true, tx);
-        }
-      }
-    });
 
     return reply.send({ message: 'Transaction deleted' });
   } catch (error) {

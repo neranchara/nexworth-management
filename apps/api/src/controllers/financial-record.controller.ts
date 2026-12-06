@@ -40,9 +40,15 @@ async function postBalanceAdjustmentAndGetRecord(
     if (!category) throw new Error('Cannot find or create BALANCE_ADJUSTMENT category');
 
     if (delta !== 0) {
-      // adjustAccountBalance resolves BALANCE_ADJUSTMENT with direction=null to a flat +1
-      // multiplier for both asset and liability accounts, so the signed delta applies as-is.
-      await adjustAccountBalance(targetAccountId, delta, category.typeId, null, false, tx);
+      // NEX-98: Encode the sign of delta into `direction` (matching getAssetMultiplier's
+      // FROM/TO convention for both Asset and Liability accounts) so the stored Transaction
+      // carries a positive amount + exact direction, keeping ledger recomputes and
+      // delete/update reversals 100% consistent with Asset.amount / Liability.amount.
+      const adjustmentDirection: 'FROM' | 'TO' = isLiability
+        ? (delta > 0 ? 'FROM' : 'TO')
+        : (delta > 0 ? 'TO' : 'FROM');
+
+      await adjustAccountBalance(targetAccountId, Math.abs(delta), category.typeId, adjustmentDirection, false, tx);
 
       const linked = isLiability
         ? await tx.liability.findUnique({ where: { accountId: targetAccountId } })
@@ -56,7 +62,7 @@ async function postBalanceAdjustmentAndGetRecord(
           categoryId: category.id,
           typeId: category.typeId,
           amount: Math.abs(delta),
-          direction: null,
+          direction: adjustmentDirection,
           assetId: !isLiability ? linked?.id : null,
           liabilityId: isLiability ? linked?.id : null,
           note: note ?? undefined,

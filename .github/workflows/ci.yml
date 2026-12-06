@@ -112,6 +112,7 @@ jobs:
         run: >-
           npx vitest run
           src/tests/TransactionsFilteredSummary.test.tsx
+          src/tests/TransactionsConcurrencyAndEdit.test.tsx
           src/tests/MobileBottomNav.test.tsx
           src/tests/CashflowHealthWidget.test.tsx
           src/tests/SecurityTransparency.test.tsx

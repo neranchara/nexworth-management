@@ -44,6 +44,10 @@ export default function TransactionsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentTxId, setCurrentTxId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deletingRef = useRef<Set<string>>(new Set());
 
   const [formData, setFormData] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
@@ -146,24 +150,47 @@ export default function TransactionsPage() {
   };
 
   const openEditModal = (tx: Transaction) => {
-    const behavior = tx.type?.behavior || tx.category?.type?.behavior || '';
     let fromAccId = '';
     let toAccId = '';
     let displayTypeId = tx.typeId;
     let displayCategoryId = tx.categoryId;
 
     if (tx.linkedTransactionId) {
-      const linkedTx = transactions.find(t => t.id === tx.linkedTransactionId);
+      // NEX-98: Prefer linkedTransaction attached by API so cross-month transfers never
+      // lose their partner leg when the list is filtered by month/year.
+      const linkedTx = tx.linkedTransaction || transactions.find(t => t.id === tx.linkedTransactionId);
       if (linkedTx) {
-        const isSystemCat = (sysKey?: string | null) => sysKey === SYSTEM_CATEGORY_KEYS.TRANSFER_IN || sysKey === SYSTEM_CATEGORY_KEYS.TRANSFER_OUT;
-        const isCurrentFrom = (tx.type as any)?.isExpenseLike || tx.category?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_OUT;
-        const isLinkedTo = !(linkedTx.type as any)?.isExpenseLike || linkedTx.category?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_IN;
-        if (isCurrentFrom && isLinkedTo) { fromAccId = tx.accountId; toAccId = linkedTx.accountId; }
-        else { fromAccId = linkedTx.accountId; toAccId = tx.accountId; }
-        if (isSystemCat(tx.category?.systemKey) && !isSystemCat(linkedTx.category?.systemKey)) {
-            displayTypeId = linkedTx.typeId;
-            displayCategoryId = linkedTx.categoryId;
+        const isSystemCat = (sysKey?: string | null) =>
+          sysKey === SYSTEM_CATEGORY_KEYS.TRANSFER_IN || sysKey === SYSTEM_CATEGORY_KEYS.TRANSFER_OUT;
+
+        // Trust persisted direction first so FROM/TO never swaps on edit.
+        let isCurrentFrom: boolean;
+        if (tx.direction === 'FROM') {
+          isCurrentFrom = true;
+        } else if (tx.direction === 'TO') {
+          isCurrentFrom = false;
+        } else {
+          const isExpense = (tx.type as any)?.isExpenseLike || tx.category?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_OUT;
+          const isLinkedTo = !(linkedTx.type as any)?.isExpenseLike || linkedTx.category?.systemKey === SYSTEM_CATEGORY_KEYS.TRANSFER_IN;
+          isCurrentFrom = !!(isExpense && isLinkedTo);
         }
+
+        if (isCurrentFrom) {
+          fromAccId = tx.accountId;
+          toAccId = linkedTx.accountId;
+        } else {
+          fromAccId = linkedTx.accountId;
+          toAccId = tx.accountId;
+        }
+
+        if (isSystemCat(tx.category?.systemKey) && !isSystemCat(linkedTx.category?.systemKey)) {
+          displayTypeId = linkedTx.typeId;
+          displayCategoryId = linkedTx.categoryId;
+        }
+      } else {
+        const isFromBox = tx.direction !== 'TO';
+        fromAccId = isFromBox ? tx.accountId : '';
+        toAccId = !isFromBox ? tx.accountId : '';
       }
     } else {
       const isFromBox = tx.direction !== 'TO';
@@ -188,26 +215,31 @@ export default function TransactionsPage() {
   };
 
   const handleDelete = async (id: string) => {
+    if (deletingRef.current.has(id)) return;
     if (!window.confirm(t('confirm.delete'))) return;
+    deletingRef.current.add(id);
+    setDeletingId(id);
     try {
       await api.delete(`/transactions/${id}`);
       showAlert(t('alert.deleted'), 'success');
       fetchData();
-    } catch (err: any) { showAlert(`Delete failed: ${err.response?.data?.error || 'Unknown error'}`, 'error'); }
+    } catch (err: any) {
+      showAlert(`Delete failed: ${err.response?.data?.error || 'Unknown error'}`, 'error');
+    } finally {
+      deletingRef.current.delete(id);
+      setDeletingId(prev => (prev === id ? null : prev));
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // NEX-98: Synchronous ref guard blocks duplicate Save/Update clicks before re-render.
+    if (submittingRef.current) return;
     if (!formData.fromAccountId && !formData.toAccountId) {
        showAlert(t('alert.selectAccount'), 'error');
        return;
     }
 
-    const selectedType = types.find(t => t.id === formData.typeId);
-    const selectedCat = categories.find(c => c.id === formData.categoryId);
-    const behavior = selectedType?.behavior || 'EXPENSE';
-    const catName = (selectedCat?.name || '').toLowerCase();
-    
     let finalDirection: 'FROM' | 'TO' | null = null;
     
     if (formData.fromAccountId && formData.toAccountId) {
@@ -233,6 +265,8 @@ export default function TransactionsPage() {
     if (!payload.categoryId || payload.categoryId === '') delete payload.categoryId;
     if (!payload.typeId || payload.typeId === '') delete payload.typeId;
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       if (isEditing && currentTxId) {
         await api.put(`/transactions/${currentTxId}`, payload);
@@ -248,6 +282,9 @@ export default function TransactionsPage() {
       const errorMsg = err.response?.data?.error;
       const displayMsg = typeof errorMsg === 'object' ? JSON.stringify(errorMsg) : (errorMsg || 'Unknown error');
       showAlert(`Save failed: ${displayMsg}`, 'error'); 
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -472,8 +509,23 @@ export default function TransactionsPage() {
                   </td>
                   <td className="px-6 py-3 text-center rounded-r-xl">
                     <div className="flex justify-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => openEditModal(tx)} className="text-slate-400 hover:text-blue-400"><Edit2 size={14} /></button>
-                      <button onClick={() => handleDelete(tx.id)} className="text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
+                      <button
+                        type="button"
+                        data-testid={`transactions-row-btn-edit-${tx.id}`}
+                        onClick={() => openEditModal(tx)}
+                        className="text-slate-400 hover:text-blue-400"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`transactions-row-btn-delete-${tx.id}`}
+                        disabled={deletingId === tx.id}
+                        onClick={() => handleDelete(tx.id)}
+                        className="text-slate-400 hover:text-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -627,9 +679,12 @@ export default function TransactionsPage() {
             </div>
 
             <button 
-              type="submit" 
-              className="w-full bg-emerald text-navy font-black text-sm uppercase tracking-widest py-4 rounded-xl mt-2 hover:shadow-[0_0_25px_rgba(80,200,120,0.4)] transition-all active:scale-[0.98]"
+              type="submit"
+              disabled={isSubmitting}
+              data-testid="transactions-form-btn-submit"
+              className="w-full bg-emerald text-navy font-black text-sm uppercase tracking-widest py-4 rounded-xl mt-2 hover:shadow-[0_0_25px_rgba(80,200,120,0.4)] transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
+              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {isEditing ? t('form.update') : t('form.save')}
             </button>
           </form>

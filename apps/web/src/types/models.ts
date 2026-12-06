@@ -72,11 +72,31 @@ export interface TransactionCategory {
   type?: TransactionType;
 }
 
+export interface LinkedTransactionSummary {
+  id: string;
+  accountId: string;
+  categoryId: string;
+  typeId: string;
+  direction?: string | null;
+  category?: {
+    id: string;
+    name: string;
+    systemKey?: string | null;
+    typeId: string;
+  };
+  type?: {
+    id: string;
+    behavior: string;
+    isExpenseLike?: boolean;
+  };
+}
+
 export interface Transaction {
   id: string;
   amount: number;
   description?: string | null;
   date: string;
+  createdAt?: string;
   note?: string | null;
   accountId: string;
   categoryId: string;
@@ -87,6 +107,7 @@ export interface Transaction {
   category?: TransactionCategory;
   type?: TransactionType;
   linkedTransactionId?: string | null;
+  linkedTransaction?: LinkedTransactionSummary | null;
   direction?: string | null;
   asset?: FinancialRecord;
   liability?: FinancialRecord;
