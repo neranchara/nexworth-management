@@ -545,7 +545,7 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
     const isExistingExpense = (existingType?.isExpenseLike) ?? (behavior === 'EXPENSE' || behavior === 'DEBT');
 
     const isTransferIntent = !!(fromAccountId && toAccountId) && !!(categoryBehavior);
-    const wasTransfer = !!existing.linkedTransactionId;
+    const wasTransfer = !!linked;
     console.log('[DEBUG-UPDATE] id:', existing.id);
     console.log('[DEBUG-UPDATE] fromAccountId:', fromAccountId, 'toAccountId:', toAccountId);
     console.log('[DEBUG-UPDATE] categoryBehavior:', categoryBehavior);
@@ -696,13 +696,13 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
 
       let linkedAssetId: string | null = null;
       let linkedLiabilityId: string | null = null;
-      const linkedAccount = await prisma.account.findUnique({ where: { id: targetLinkedAccountId } });
+      const linkedAccount = await tx.account.findUnique({ where: { id: targetLinkedAccountId } });
       if (linkedAccount) {
         if (linkedAccount.type === 'LIABILITY') {
-          const l = await prisma.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
+          const l = await tx.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
           linkedLiabilityId = l?.id || null;
         } else {
-          const a = await prisma.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
+          const a = await tx.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
           linkedAssetId = a?.id || null;
         }
       }
@@ -715,7 +715,7 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
 
       if (isExistingExpense) {
         if (isReqExpenseLike) {
-          const transferInCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
+          const transferInCat = await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_IN, 'โอนเข้าภายใน', 'INCOME', user.organizationId);
           if (!transferInCat) throw new Error('Cannot find or create TRANSFER_IN category');
           newLegTypeId = transferInCat.typeId;
           newLegCategoryId = transferInCat.id;
@@ -724,13 +724,13 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
           newLegTypeId = typeId!;
         }
       } else {
-        const transferOutCat = await getSystemCategory(prisma, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
+        const transferOutCat = await getSystemCategory(tx, SYSTEM_CATEGORY_KEYS.TRANSFER_OUT, 'โอนออกภายใน', 'EXPENSE', user.organizationId);
         if (!transferOutCat) throw new Error('Cannot find or create TRANSFER_OUT category');
         newLegTypeId = transferOutCat.typeId;
         newLegCategoryId = transferOutCat.id;
       }
 
-      const newLeg = await prisma.transaction.create({
+      const newLeg = await tx.transaction.create({
         data: {
           accountId: targetLinkedAccountId,
           categoryId: newLegCategoryId,
@@ -749,7 +749,7 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
         }
       });
 
-      const finalUpdatedPrimary = await prisma.transaction.update({
+      const finalUpdatedPrimary = await tx.transaction.update({
         where: { id: updatedPrimary.id },
         data: { linkedTransactionId: newLeg.id },
         include: { category: { include: { type: true } }, account: true, type: true }
@@ -758,9 +758,10 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
       await adjustAccountBalance(finalUpdatedPrimary.accountId, finalUpdatedPrimary.amount, finalUpdatedPrimary.typeId, finalUpdatedPrimary.direction, false, tx);
       await adjustAccountBalance(newLeg.accountId, newLeg.amount, newLeg.typeId, newLeg.direction, false, tx);
       await syncLoanRecordUpdate(tx, finalUpdatedPrimary);
+      return finalUpdatedPrimary;
 
     } else if (wasTransfer && !isTransferIntent) {
-      await prisma.transaction.delete({ where: { id: linked!.id } });
+      await tx.transaction.delete({ where: { id: linked!.id } });
       await adjustAccountBalance(updatedPrimary.accountId, updatedPrimary.amount, updatedPrimary.typeId, updatedPrimary.direction, false, tx);
       await syncLoanRecordUpdate(tx, updatedPrimary);
 
@@ -769,18 +770,18 @@ export const updateTransactionHandler = async (request: FastifyRequest, reply: F
       
       let linkedAssetId: string | null = null;
       let linkedLiabilityId: string | null = null;
-      const linkedAccount = await prisma.account.findUnique({ where: { id: targetLinkedAccountId } });
+      const linkedAccount = await tx.account.findUnique({ where: { id: targetLinkedAccountId } });
       if (linkedAccount) {
         if (linkedAccount.type === 'LIABILITY') {
-          const l = await prisma.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
+          const l = await tx.liability.findUnique({ where: { accountId: targetLinkedAccountId } });
           linkedLiabilityId = l?.id || null;
         } else {
-          const a = await prisma.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
+          const a = await tx.asset.findUnique({ where: { accountId: targetLinkedAccountId } });
           linkedAssetId = a?.id || null;
         }
       }
 
-      const updatedLinked = await prisma.transaction.update({
+      const updatedLinked = await tx.transaction.update({
         where: { id: linked!.id },
         data: { 
           accountId: targetLinkedAccountId,

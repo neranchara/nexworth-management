@@ -39,9 +39,15 @@ export const authenticate = async (request: FastifyRequest, reply: FastifyReply)
     }
 
     // 3. Verify session in Database (Token Revocation Check)
-    const session = await prisma.session.findUnique({
-      where: { token }
-    });
+    let session;
+    try {
+      session = await prisma.session.findUnique({
+        where: { token }
+      });
+    } catch (dbErr: any) {
+      console.error(`[AUTH-DEBUG] Database error during session lookup for ${request.method} ${request.url}:`, dbErr.message);
+      return reply.status(503).send({ error: 'Service Unavailable: Database temporarily unreachable' });
+    }
 
     if (!session) {
       console.warn(`[AUTH-DEBUG] Session NOT FOUND in DB for token: ${token.substring(0, 15)}...`);
@@ -51,8 +57,8 @@ export const authenticate = async (request: FastifyRequest, reply: FastifyReply)
     // Optional: Check if session is expired in DB even if JWT is still valid
     if (session.expiresAt < new Date()) {
       console.warn(`[AUTH-DEBUG] Session EXPIRED in DB for token: ${token.substring(0, 15)}...`);
-      // Cleanup expired session
-      await prisma.session.delete({ where: { id: session.id } });
+      // Cleanup expired session (best-effort)
+      await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
       return reply.status(401).send({ error: 'Unauthorized: Session expired' });
     }
 
