@@ -24,11 +24,15 @@
     "test": "npm run test --workspaces --if-present",
     "test:api": "npm run test --workspace=@nexworth/api",
     "test:web": "npm run test --workspace=frontend",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report",
     "report:api": "npx vite preview --outDir apps/api/html --port 4173",
     "report:web": "npx vite preview --outDir apps/web/html --port 4174",
     "report": "concurrently -n API,WEB -c blue,green \"npm run report:api\" \"npm run report:web\""
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^20.19.39",
     "concurrently": "^8.2.2",
