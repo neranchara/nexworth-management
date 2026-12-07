@@ -28,12 +28,13 @@ import { Account, Bank } from '@/types/models';
 import GlassCard from '@/components/ui/GlassCard';
 import BankIcon from '@/components/ui/BankIcon';
 import { useTranslations } from 'next-intl';
+import { DEFAULT_ACCOUNT_TYPES, mergeLabeledOptions, type AccountTypeOption } from '@/utils/uiLabels';
 
 export default function AccountsManagementPage() {
   const t = useTranslations('accounts');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [banks, setBanks] = useState<Bank[]>([]);
-  const [accountTypes, setAccountTypes] = useState<{label: string, value: string}[]>([]);
+  const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(DEFAULT_ACCOUNT_TYPES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: string, direction: 'asc' | 'desc' } | null>({ key: 'name', direction: 'asc' });
@@ -96,10 +97,8 @@ export default function AccountsManagementPage() {
       setAccounts(accountsRes.data.accounts || []);
       setBanks(banksRes.data.banks || []);
 
-      const typesConfig = configRes.data.data.find((c: any) => c.key === 'ACCOUNT_TYPES');
-      if (typesConfig) {
-        setAccountTypes(typesConfig.value);
-      }
+      const typesConfig = configRes.data.data?.find((c: any) => c.key === 'ACCOUNT_TYPES');
+      setAccountTypes(mergeLabeledOptions(DEFAULT_ACCOUNT_TYPES, typesConfig?.value));
 
       if (banksRes.data.banks?.length > 0 && formData.bankId === '') {
         const defaultActiveBank = banksRes.data.banks.find((b: Bank) => b.isActive ?? true) || banksRes.data.banks[0];

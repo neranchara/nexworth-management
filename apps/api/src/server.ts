@@ -11,6 +11,8 @@ import { impersonationGuard } from './middlewares/impersonation.middleware';
 import { performanceRequestHook, performanceResponseHook } from './middlewares/performance.middleware';
 import { contextRequestHook } from './middlewares/context.middleware';
 
+let isBootSeeded = false;
+
 export const buildServer = async (): Promise<FastifyInstance> => {
   const isTestEnv = !!process.env.VITEST || process.env.NODE_ENV === 'test';
   const server = Fastify({
@@ -74,35 +76,29 @@ export const buildServer = async (): Promise<FastifyInstance> => {
     try {
       const { prisma } = await import('./lib/prisma');
       await prisma.$queryRaw`SELECT 1`;
-      return { status: 'ok', database: 'connected' };
+      return { status: 'ok', database: 'connected', seeded: isBootSeeded };
     } catch (err: any) {
       // Return 200 to keep health checks green but notify database state/wake-up trigger
       return reply.code(200).send({
         status: 'ok',
         database: 'waking_up_or_error',
+        seeded: isBootSeeded,
         message: err.message
       });
     }
   });
 
-  // ISP Policy: Global UTF-8 Enforcement for Thai Language Support
+  // ISP Policy: Global UTF-8 Enforcement for Thai Language Support (NEX-91)
   server.addHook('onSend', async (request, reply, payload) => {
-    const contentType = reply.getHeader('content-type') as string;
-    if (contentType && contentType.includes('application/json') && !contentType.includes('charset')) {
+    const rawContentType = reply.getHeader('content-type');
+    const contentType = Array.isArray(rawContentType)
+      ? rawContentType.join('; ')
+      : String(rawContentType ?? '');
+    const lower = contentType.toLowerCase();
+    if (lower.includes('application/json') && !lower.includes('charset')) {
       reply.header('content-type', 'application/json; charset=utf-8');
     }
     return payload;
-  });
-
-  server.get('/api/v1/debug-encoding', async (request, reply) => {
-    const { prisma } = await import('./lib/prisma');
-    const configs = await prisma.systemConfig.findMany({
-      where: { category: 'DROPDOWNS' }
-    });
-    const banks = await prisma.bank.findMany({ take: 3 });
-    return reply
-      .header('Content-Type', 'application/json; charset=utf-8')
-      .send({ configs, banks });
   });
 
     // API Routes
@@ -254,6 +250,7 @@ const start = async () => {
     console.log(`Server listening on port ${port}`);
     await runSchemaMigrations();
     await seedAccountTypes();
+    isBootSeeded = true;
 
     // Start Discord Bot ONLY in local and ONLY if this is the bot service
     // (We will handle this in apps/bot/src/server.ts instead)

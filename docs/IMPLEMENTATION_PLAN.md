@@ -107,16 +107,14 @@
   - [x] Password show/hide toggle (formerly NEX-BUG-08).
 
 ### 📘 [STORY] NEX-BUG-03: Data Integrity & Thai Encoding Fix
-- **Linear:** [NEX-91](https://linear.app/nexstra/issue/NEX-91) (`v3.6.0`, Todo)
-- **Status:** [PARTIAL] ⚠️
-- **Description:** Thai `????` / mojibake — partially mitigated (Prompt font, per-route charset, label merge helpers) but not fully proven org-wide.
+- **Linear:** [NEX-91](https://linear.app/nexstra/issue/NEX-91) (`v3.6.0`, In Progress)
+- **Status:** [DONE IN CODE] ✅ — PR open; verified by real-Postgres UTF-8 integration, Web `uiLabels` unit, and Playwright Headless E2E smoke tests
+- **Evidence:** `apps/api/src/server.ts`, `apps/web/src/utils/uiLabels.ts`, 6 `/configs` consumers (`accounts`, `assets`, `liabilities`, `transactions`, `types`, `goals`), `apps/api/src/tests/utf8-encoding.integration.test.ts`, `apps/web/src/tests/uiLabels.test.ts`, `tests/e2e/encoding/thai-encoding-smoke.spec.ts`
 - **Sub-Tasks:**
   - [x] Frontend Thai-capable font (`Prompt` + fallbacks) and form font inheritance.
-  - [x] Some API routes set `charset=utf-8` (e.g. configs/categories).
-  - [x] `mergePageLabels` / sidebar label corruption guards (partial page coverage).
-  - [ ] **Gap:** Global Fastify `onSend` charset enforcement (claimed earlier — verify/add if missing).
-  - [ ] **Gap:** Apply safe label merge on all `UI_LABELS_*` consumers (assets/accounts/liabilities/types).
-  - [ ] **[NEEDS VERIFY]** Staging smoke: Categories / Assets / Transaction modal show Thai correctly.
+  - [x] Global Fastify `onSend` case-insensitive `application/json; charset=utf-8` enforcement + removed unauthenticated `/api/v1/debug-encoding` (moved boot-ready flag to `/health`).
+  - [x] Safe `mergeLabeledOptions` + canonical Thai fallbacks applied across all 6 dynamic `/configs` consumers (`accounts`, `assets`, `liabilities`, `transactions`, `types`, `goals`) + `mergeSidebarLinks` on sidebar.
+  - [x] Automated 4-layer verification: real Postgres `utf8-encoding.integration.test.ts`, Web `uiLabels.test.ts`, and Headless Playwright `thai-encoding-smoke.spec.ts`.
 
 ### 📘 [STORY] NEX-BUG-04: AI Slip Scanning Enhancement
 - **Linear:** [NEX-92](https://linear.app/nexstra/issue/NEX-92) (`v3.6.0`, Todo)
@@ -468,18 +466,17 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — merged PR #58, CI green), `NEX-91` (Thai UTF-8 Encoding & Label Integrity — PR open)
 
 ### Immediate focus (`v3.6.0` — `Todo` on Linear, ordered by Dependency & Impact per Rule #14)
-1. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — close remaining Thai encoding test/verification gaps *(quick win)*  
-2. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align AI slip unit tests with current OCR/QR + `/ai/verify-slip` flow & wire into CI *(quick win)*  
-3. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
+1. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align AI slip unit tests with current OCR/QR + `/ai/verify-slip` flow & wire into CI *(quick win)*  
+2. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
 
 ### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
-4. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
-5. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
-6. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
-7. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
+3. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
+4. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
+5. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
+6. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
 
 ### Explicitly deferred / not on active board unless regression
 - NEX-BUG-05 Admin Ops polish, NEX-BUG-07 API 400 — re-open only with new bug report evidence
