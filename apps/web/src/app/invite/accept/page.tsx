@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
@@ -17,36 +17,51 @@ function InviteAcceptContent() {
   const router = useRouter();
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const user = useAuthStore((state) => state.user);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const checkAuth = useAuthStore((state) => state.checkAuth);
+  const login = useAuthStore((state) => state.login);
 
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const attemptedTokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
 
   useEffect(() => {
     if (!token) {
       setStatus('error');
-      setMessage('Invalid or missing invitation token.');
+      setMessage(t('invite.missingToken'));
       return;
     }
 
-    if (isAuthenticated) {
+    if (isAuthLoading) return;
+
+    if (isAuthenticated && attemptedTokenRef.current !== token) {
+      attemptedTokenRef.current = token;
       handleAcceptInvitation(token);
     }
-  }, [token, isAuthenticated]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, isAuthenticated, isAuthLoading]);
 
   const handleAcceptInvitation = async (inviteToken: string) => {
     setStatus('loading');
     try {
-      await api.post('/invitations/accept', { token: inviteToken });
+      const res = await api.post('/invitations/accept', { token: inviteToken });
+      if (res.data?.token && res.data?.user) {
+        login(res.data.token, res.data.user);
+      }
       setStatus('success');
-      setMessage('You have successfully joined the organization!');
+      setMessage(t('invite.successMessage'));
     } catch (err: any) {
       setStatus('error');
-      setMessage(err.response?.data?.error || 'Failed to accept invitation. It may have expired or been processed already.');
+      const apiError = err.response?.data?.error;
+      setMessage(typeof apiError === 'string' ? apiError : t('invite.errorFallback'));
     }
   };
 
-  const currentUrl = `/invite/accept?token=${token}`;
+  const currentUrl = `/invite/accept?token=${token ?? ''}`;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-brand-primary py-12 px-4 sm:px-6 lg:px-8 font-sans">
@@ -63,12 +78,19 @@ function InviteAcceptContent() {
 
         <div className="relative z-10 mt-8">
           {!token ? (
-            <div className="text-center animate-in fade-in zoom-in-95 duration-500">
+            <div data-testid="invite-accept-status-invalid" className="text-center animate-in fade-in zoom-in-95 duration-500">
               <div className="w-16 h-16 bg-rose-500/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-rose-500/20">
                 <XCircle className="w-8 h-8 text-rose-500" />
               </div>
               <h2 className="text-lg font-black text-white uppercase tracking-widest">{t('invite.invalidHeading')}</h2>
               <p className="text-xs text-slate-400 mt-2">{message}</p>
+            </div>
+          ) : isAuthLoading || status === 'loading' ? (
+            <div data-testid="invite-accept-status-loading" className="text-center animate-in fade-in duration-500 py-8">
+              <Loader2 className="w-12 h-12 text-brand-accent animate-spin mx-auto mb-4" />
+              <p className="text-xs text-brand-secondary pillar-text-bold tracking-widest animate-pulse">
+                {t('invite.processing')}
+              </p>
             </div>
           ) : !isAuthenticated ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 text-center">
@@ -81,6 +103,7 @@ function InviteAcceptContent() {
 
               <div className="space-y-3 pt-4">
                 <Link
+                  data-testid="invite-accept-btn-login"
                   href={`/login?redirect=${encodeURIComponent(currentUrl)}`}
                   className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-brand-accent hover:bg-brand-accent/90 text-brand-primary text-[11px] pillar-text-bold rounded-xl transition-all shadow-lg emerald-glow"
                 >
@@ -88,6 +111,7 @@ function InviteAcceptContent() {
                   {t('invite.loginBtn')}
                 </Link>
                 <Link
+                  data-testid="invite-accept-btn-register"
                   href={`/register?redirect=${encodeURIComponent(currentUrl)}`}
                   className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-white/5 hover:bg-white/10 text-white text-[11px] pillar-text-bold rounded-xl transition-all border border-white/10"
                 >
@@ -96,15 +120,8 @@ function InviteAcceptContent() {
                 </Link>
               </div>
             </div>
-          ) : status === 'loading' ? (
-            <div className="text-center animate-in fade-in duration-500 py-8">
-              <Loader2 className="w-12 h-12 text-brand-accent animate-spin mx-auto mb-4" />
-              <p className="text-xs text-brand-secondary pillar-text-bold tracking-widest animate-pulse">
-                {t('invite.processing')}
-              </p>
-            </div>
           ) : status === 'success' ? (
-            <div className="text-center animate-in fade-in zoom-in-95 duration-500">
+            <div data-testid="invite-accept-status-success" className="text-center animate-in fade-in zoom-in-95 duration-500">
               <div className="w-20 h-20 bg-emerald-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-emerald-500/20">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500" />
               </div>
@@ -113,6 +130,8 @@ function InviteAcceptContent() {
 
               <div className="pt-8">
                 <button
+                  type="button"
+                  data-testid="invite-accept-btn-dashboard"
                   onClick={() => router.push('/dashboard')}
                   className="w-full flex justify-center items-center gap-2 py-3.5 px-4 bg-brand-accent hover:bg-brand-accent/90 text-brand-primary text-[11px] pillar-text-bold rounded-xl transition-all shadow-lg emerald-glow"
                 >
@@ -122,7 +141,7 @@ function InviteAcceptContent() {
               </div>
             </div>
           ) : (
-            <div className="text-center animate-in fade-in zoom-in-95 duration-500">
+            <div data-testid="invite-accept-status-error" className="text-center animate-in fade-in zoom-in-95 duration-500">
               <div className="w-16 h-16 bg-rose-500/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-rose-500/20">
                 <XCircle className="w-8 h-8 text-rose-500" />
               </div>
@@ -132,6 +151,8 @@ function InviteAcceptContent() {
               </p>
               <div className="pt-6">
                 <button
+                  type="button"
+                  data-testid="invite-accept-btn-return"
                   onClick={() => router.push('/dashboard')}
                   className="w-full flex justify-center py-3 px-4 bg-white/5 hover:bg-white/10 text-white text-[11px] pillar-text-bold rounded-xl transition-all border border-white/10"
                 >
@@ -154,11 +175,13 @@ function InviteAcceptContent() {
 
 export default function InviteAcceptPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-brand-primary">
-        <Loader2 className="w-8 h-8 text-brand-accent animate-spin" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-brand-primary">
+          <Loader2 className="w-8 h-8 text-brand-accent animate-spin" />
+        </div>
+      }
+    >
       <InviteAcceptContent />
     </Suspense>
   );

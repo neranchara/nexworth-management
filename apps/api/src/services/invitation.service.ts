@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma';
 import crypto from 'crypto';
 import { mailerService } from './mailer.service';
+import { SUPER_ADMIN_ROLE } from '../constants/systemConfig.js';
 
 export const sendTeamInvitation = async (
   email: string,
@@ -8,19 +9,21 @@ export const sendTeamInvitation = async (
   roleId: string,
   invitedByUserId: string
 ) => {
+  const normalizedEmail = email.toLowerCase().trim();
+
   // 1. Check if user is already in the organization
   const existingUser = await prisma.user.findUnique({
-    where: { email },
+    where: { email: normalizedEmail },
   });
 
   if (existingUser && existingUser.organizationId === organizationId) {
     throw new Error('USER_ALREADY_IN_ORG');
   }
 
-  // 2. Check if there's already a pending invitation for this org
+  // 2. Check if there's already an active pending invitation for this org
   const existingInvite = await prisma.invitation.findFirst({
     where: {
-      email,
+      email: normalizedEmail,
       organizationId,
       status: 'PENDING',
       expiresAt: {
@@ -33,23 +36,33 @@ export const sendTeamInvitation = async (
     throw new Error('INVITATION_ALREADY_SENT');
   }
 
-  // 3. Generate secure token
-  const token = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7); // 7 days expiration
+  // 3. Validate Organization and Role (prevent cross-tenant, inactive, or Super Admin role injection)
+  const [org, role] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: organizationId } }),
+    prisma.role.findUnique({ where: { id: roleId } }),
+  ]);
 
-  // 4. Get Org and Role details for email
-  const org = await prisma.organization.findUnique({ where: { id: organizationId } });
-  const role = await prisma.role.findUnique({ where: { id: roleId } });
-
-  if (!org || !role) {
+  if (
+    !org ||
+    !org.isActive ||
+    !role ||
+    role.organizationId !== organizationId ||
+    !role.isActive ||
+    role.isSystemRole ||
+    role.name === SUPER_ADMIN_ROLE
+  ) {
     throw new Error('INVALID_ORG_OR_ROLE');
   }
+
+  // 4. Generate secure token (7 days expiration per BA spec)
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
 
   // 5. Create Invitation Record
   const invitation = await prisma.invitation.create({
     data: {
-      email,
+      email: normalizedEmail,
       organizationId,
       roleId,
       token,
@@ -59,16 +72,27 @@ export const sendTeamInvitation = async (
     },
   });
 
-  // 6. Send Email
-  await mailerService.sendInvitationEmail(email, token, org.name, role.name);
+  // 6. Send Email (graceful fallback when SMTP is not configured)
+  const mailResult = await mailerService.sendInvitationEmail(
+    normalizedEmail,
+    token,
+    org.name,
+    role.name
+  );
+  const emailSent =
+    typeof mailResult === 'boolean' ? mailResult : Boolean(mailResult?.sent);
 
-  return invitation;
+  return {
+    ...invitation,
+    emailSent,
+    invitePath: `/invite/accept?token=${invitation.token}`,
+  };
 };
 
 export const revokeTeamInvitation = async (
   invitationId: string,
   organizationId: string,
-  revokedByUserId: string
+  _revokedByUserId: string
 ) => {
   const invitation = await prisma.invitation.findUnique({
     where: { id: invitationId },
@@ -124,18 +148,22 @@ export const acceptTeamInvitation = async (token: string, userId: string) => {
     throw new Error('USER_NOT_FOUND');
   }
 
-  // Security: Check if the logged-in user's email matches the invitation email
-  if (user.email !== invitation.email) {
-     throw new Error('EMAIL_MISMATCH');
+  // Security: Case-insensitive email ownership verification
+  if (user.email.toLowerCase().trim() !== invitation.email.toLowerCase().trim()) {
+    throw new Error('EMAIL_MISMATCH');
   }
 
-  // Atomic transaction to update user and invitation status
-  const result = await prisma.$transaction([
+  // Atomic transaction to update user org/role and mark invitation ACCEPTED
+  const [updatedUser] = await prisma.$transaction([
     prisma.user.update({
       where: { id: userId },
       data: {
         organizationId: invitation.organizationId,
         roleId: invitation.roleId,
+      },
+      include: {
+        role: { include: { permissions: true } },
+        organization: true,
       },
     }),
     prisma.invitation.update({
@@ -144,5 +172,5 @@ export const acceptTeamInvitation = async (token: string, userId: string) => {
     }),
   ]);
 
-  return result[0];
+  return updatedUser;
 };

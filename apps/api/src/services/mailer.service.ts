@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { config } from '../config';
+import { maskEmail } from '../utils/maskSensitiveData';
 
 /**
  * Mailer Service
@@ -83,12 +84,30 @@ export class MailerService {
     }
   }
 
+  isSmtpConfigured(): boolean {
+    return Boolean(config.email.user && config.email.pass);
+  }
+
   /**
    * Send Team Invitation Email
+   * Gracefully falls back when SMTP credentials are not configured (staging/CI/local)
+   * so admins can still share the invite link instead of failing with 500 + orphan DB rows.
    */
-  async sendInvitationEmail(to: string, token: string, orgName: string, roleName: string) {
+  async sendInvitationEmail(
+    to: string,
+    token: string,
+    orgName: string,
+    roleName: string
+  ): Promise<{ sent: boolean; reason?: 'SMTP_NOT_CONFIGURED' | 'SMTP_ERROR' }> {
     const inviteUrl = `${config.email.frontendUrl}/invite/accept?token=${token}`;
-    
+
+    if (!this.isSmtpConfigured()) {
+      if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+        console.warn(`[MailerService] SMTP not configured; skipped invitation email to ${maskEmail(to)}`);
+      }
+      return { sent: false, reason: 'SMTP_NOT_CONFIGURED' };
+    }
+
     const htmlContent = `
       <!DOCTYPE html>
       <html>
@@ -137,10 +156,11 @@ export class MailerService {
         html: htmlContent,
         text: `You have been invited to join ${orgName} as a ${roleName}. Accept here: ${inviteUrl}`,
       });
-      console.log(`[MailerService] Invitation email sent to ${to}`);
+      console.log(`[MailerService] Invitation email sent to ${maskEmail(to)}`);
+      return { sent: true };
     } catch (error) {
-      console.error('[MailerService] Failed to send invitation email:', error);
-      throw error;
+      console.error(`[MailerService] Failed to send invitation email to ${maskEmail(to)}:`, error);
+      return { sent: false, reason: 'SMTP_ERROR' };
     }
   }
 }
