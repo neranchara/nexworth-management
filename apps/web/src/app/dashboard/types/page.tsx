@@ -8,20 +8,7 @@ import { TransactionType } from '@/types/models';
 import { Edit2, Trash2, X, CheckCircle, AlertCircle, Layers, Plus, LayoutGrid, List, ArrowRightLeft, Loader2 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
 import { clsx } from 'clsx';
-
-const DEFAULT_BEHAVIORS = [
-  { value: 'INCOME', label: 'รายรับ (Income)', color: 'text-emerald' },
-  { value: 'EXPENSE', label: 'รายจ่าย (Expense)', color: 'text-rose' },
-  { value: 'SAVING', label: 'การออม (Saving)', color: 'text-blue-400' },
-  { value: 'INVESTMENT', label: 'การลงทุน (Investment)', color: 'text-cyan-400' },
-  { value: 'GOAL_SAVING', label: 'ออมมีเป้าหมาย (Goal Saving)', color: 'text-indigo-400' },
-  { value: 'INTERNAL_TRANSFER', label: 'โอนเงินภายใน (Internal Transfer)', color: 'text-slate' },
-  { value: 'DEBT', label: 'หนี้สิน (Debt)', color: 'text-purple-400' },
-  { value: 'LOAN_BORROW', label: 'ยืมเงิน (Loan Borrow)', color: 'text-orange-400' },
-  { value: 'LOAN_REPAY', label: 'คืนเงิน (Loan Repay)', color: 'text-emerald' },
-  { value: 'LEND_OUT', label: 'ให้ยืมเงิน (Lend Out)', color: 'text-blue-400' },
-  { value: 'LEND_REPAY', label: 'รับเงินคืน (Lend Repay)', color: 'text-blue-300' },
-];
+import { DEFAULT_TRANSACTION_BEHAVIORS, mergeLabeledOptions, type BehaviorOption } from '@/utils/uiLabels';
 
 export default function TransactionTypesPage() {
   const tl = useTranslations('types');
@@ -47,7 +34,7 @@ export default function TransactionTypesPage() {
 
   const { user } = useAuthStore();
 
-  const [behaviors, setBehaviors] = useState<any[]>(DEFAULT_BEHAVIORS);
+  const [behaviors, setBehaviors] = useState<BehaviorOption[]>(DEFAULT_TRANSACTION_BEHAVIORS);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>(() =>
     (typeof window !== 'undefined' ? localStorage.getItem('viewMode_types') as 'grid' | 'table' : null) || 'grid'
   );
@@ -61,13 +48,13 @@ export default function TransactionTypesPage() {
     try {
       const [typeRes, configRes] = await Promise.all([
         api.get('/types'),
-        api.get('/configs', { params: { category: 'UI_TRANSLATIONS' } }),
+        api.get('/configs', { params: { key: 'TRANSACTION_BEHAVIORS' } }),
       ]);
 
       setTypes(typeRes.data.types || []);
 
       const dbBehaviors = configRes.data.data?.find((c: any) => c.key === 'TRANSACTION_BEHAVIORS');
-      if (dbBehaviors) setBehaviors(dbBehaviors.value);
+      setBehaviors(mergeLabeledOptions(DEFAULT_TRANSACTION_BEHAVIORS, dbBehaviors?.value));
 
     } catch {
       console.error('Failed to load transaction types or config');

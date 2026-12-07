@@ -8,6 +8,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { Account, Bank, FinancialRecord } from '@/types/models';
 import GlassCard from '@/components/ui/GlassCard';
 import GlassModal from '@/components/ui/GlassModal';
+import { DEFAULT_ACCOUNT_TYPES, mergeLabeledOptions, type AccountTypeOption } from '@/utils/uiLabels';
 
 
 export default function LiabilitiesPage() {
@@ -20,7 +21,7 @@ export default function LiabilitiesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: string, direction: 'asc' | 'desc' } | null>({ key: 'date', direction: 'desc' });
-  const [accountTypes, setAccountTypes] = useState<any[]>([]);
+  const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(DEFAULT_ACCOUNT_TYPES);
 
   // Alert state
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -54,12 +55,12 @@ export default function LiabilitiesPage() {
         api.get('/configs', { params: { category: 'DROPDOWNS' } }),
       ]);
 
-      const typesConfig = configRes.data.data.find((c: any) => c.key === 'ACCOUNT_TYPES');
-      let liabilityTypes = ['LIABILITY'];
-      if (typesConfig) {
-        setAccountTypes(typesConfig.value);
-        liabilityTypes = typesConfig.value.filter((t: any) => t.category === 'LIABILITY').map((t: any) => t.value);
-      }
+      const typesConfig = configRes.data.data?.find((c: any) => c.key === 'ACCOUNT_TYPES');
+      const mergedAccountTypes = mergeLabeledOptions(DEFAULT_ACCOUNT_TYPES, typesConfig?.value);
+      setAccountTypes(mergedAccountTypes);
+      const liabilityTypes = mergedAccountTypes
+        .filter((t) => t.category === 'LIABILITY')
+        .map((t) => t.value);
 
       // NEX-FEAT-15 follow-up: don't show liabilities for accounts the user has deactivated.
       setRecords((recordsRes.data.records || []).filter((r: FinancialRecord) => r.account?.isActive !== false));

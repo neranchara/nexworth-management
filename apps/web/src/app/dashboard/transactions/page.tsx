@@ -17,6 +17,7 @@ import GlassCard from '@/components/ui/GlassCard';
 import GlassModal from '@/components/ui/GlassModal';
 import { SYSTEM_CATEGORY_KEYS } from '@/config/systemConfig';
 import { useTranslations } from 'next-intl';
+import { DEFAULT_ACCOUNT_TYPES, mergeLabeledOptions, type AccountTypeOption } from '@/utils/uiLabels';
 
 export default function TransactionsPage() {
   const t = useTranslations('transactions');
@@ -31,7 +32,7 @@ export default function TransactionsPage() {
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
   type SortKey = 'date' | 'createdAt' | 'category' | 'account' | 'amount';
   const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'date', direction: 'desc' });
-  const [accountTypes, setAccountTypes] = useState<any[]>([]);
+  const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(DEFAULT_ACCOUNT_TYPES);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
@@ -80,10 +81,8 @@ export default function TransactionsPage() {
       setAccounts(accRes.data.accounts);
       setCategories(catRes.data.categories);
       setTypes(typeRes.data.types);
-      const typesConfig = configRes.data.data.find((c: any) => c.key === 'ACCOUNT_TYPES');
-      if (typesConfig) {
-        setAccountTypes(typesConfig.value);
-      }
+      const typesConfig = configRes.data.data?.find((c: any) => c.key === 'ACCOUNT_TYPES');
+      setAccountTypes(mergeLabeledOptions(DEFAULT_ACCOUNT_TYPES, typesConfig?.value));
     } catch {
       console.error('Failed to load data');
     } finally {

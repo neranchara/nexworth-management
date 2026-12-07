@@ -85,6 +85,7 @@ jobs:
           src/tests/transaction.integration.test.ts
           src/tests/dashboard.integration.test.ts
           src/tests/audit-masking.integration.test.ts
+          src/tests/utf8-encoding.integration.test.ts
           src/tests/master-data.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts
@@ -127,6 +128,7 @@ jobs:
           src/tests/SecurityTransparency.test.tsx
           src/tests/p3_benchmark_settings.test.tsx
           src/tests/p4_feature_flag.test.ts
+          src/tests/uiLabels.test.ts
 
       - name: Build Web
         run: npm run build --workspace=frontend
@@ -195,7 +197,7 @@ jobs:
 
           echo "Waiting for API boot & ACCOUNT_TYPES seed..."
           for i in $(seq 1 45); do
-            if curl -sf http://127.0.0.1:3001/api/v1/debug-encoding | grep -q ACCOUNT_TYPES; then
+            if curl -sf http://127.0.0.1:3001/health | grep -q '"seeded":true'; then
               echo "API ready!"
               break
             fi

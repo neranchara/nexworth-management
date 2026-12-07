@@ -9,9 +9,9 @@ import GlassCard from '@/components/ui/GlassCard';
 import GlassModal from '@/components/ui/GlassModal';
 import PortfolioDoughnut from '@/features/asset-allocation/PortfolioDoughnut';
 import { useTranslations } from 'next-intl';
+import { DEFAULT_ACCOUNT_TYPES, mergeLabeledOptions, type AccountTypeOption } from '@/utils/uiLabels';
 
 const ALLOWED_ASSET_TYPES = ['SAVING', 'GOAL', 'GOAL_SAVING', 'INVESTMENT', 'EMERGENCY', 'STOCK', 'GOLD', 'FAMILY'];
-const NON_COUNTED_TYPES = ['CASHFLOW', 'BANK', 'INTERNAL'];
 
 export default function AssetsPage() {
   const t = useTranslations('assets');
@@ -25,7 +25,7 @@ export default function AssetsPage() {
   const [error, setError] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: string, direction: 'asc' | 'desc' } | null>({ key: 'date', direction: 'desc' });
   const [searchQuery, setSearchQuery] = useState('');
-  const [accountTypes, setAccountTypes] = useState<any[]>([]);
+  const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(DEFAULT_ACCOUNT_TYPES);
 
   const [alert, setAlert] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const alertTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -56,16 +56,15 @@ export default function AssetsPage() {
         api.get('/configs', { params: { category: 'DROPDOWNS' } }),
       ]);
 
-      const typesConfig = configRes.data.data.find((c: any) => c.key === 'ACCOUNT_TYPES');
-      let currentAllowedAssetTypes = ALLOWED_ASSET_TYPES;
-      let currentNonCountedTypes = NON_COUNTED_TYPES;
-
-      if (typesConfig) {
-        setAccountTypes(typesConfig.value);
-        const types = typesConfig.value || [];
-        currentAllowedAssetTypes = types.filter((t: any) => t.category === 'ASSET' && t.subCategory !== 'NONE').map((t: any) => t.value);
-        currentNonCountedTypes = types.filter((t: any) => t.category === 'ASSET' && t.subCategory === 'NONE').map((t: any) => t.value);
-      }
+      const typesConfig = configRes.data.data?.find((c: any) => c.key === 'ACCOUNT_TYPES');
+      const mergedAccountTypes = mergeLabeledOptions(DEFAULT_ACCOUNT_TYPES, typesConfig?.value);
+      setAccountTypes(mergedAccountTypes);
+      const currentAllowedAssetTypes = mergedAccountTypes
+        .filter((t) => t.category === 'ASSET' && t.subCategory !== 'NONE')
+        .map((t) => t.value);
+      const currentNonCountedTypes = mergedAccountTypes
+        .filter((t) => t.category === 'ASSET' && t.subCategory === 'NONE')
+        .map((t) => t.value);
 
       const allFetchedRecords = recordsRes.data.records || [];
       const allFetchedAccounts = accountsRes.data.accounts || [];

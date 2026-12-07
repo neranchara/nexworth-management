@@ -10,6 +10,13 @@ import api from '@/lib/api';
 import GlassCard from '@/components/ui/GlassCard';
 import GlassModal from '@/components/ui/GlassModal';
 import GoalForecastChart from '@/features/goals/GoalForecastChart';
+import {
+  DEFAULT_GOAL_COLORS,
+  DEFAULT_GOAL_PRIORITIES,
+  DEFAULT_GOAL_STATUSES,
+  mergeLabeledOptions,
+  type LabeledOption,
+} from '@/utils/uiLabels';
 
 interface Goal {
   id: string;
@@ -43,10 +50,14 @@ export default function GoalsPage() {
   const [filter, setFilter] = useState<'ALL' | 'SHORT_TERM' | 'LONG_TERM' | 'SECURITY'>('ALL');
   
   const [goalConfigs, setGoalConfigs] = useState<{
-    priorities: {label: string, value: string}[],
-    colors: {label: string, value: string}[],
-    statuses: {label: string, value: string}[]
-  }>({ priorities: [], colors: [], statuses: [] });
+    priorities: LabeledOption[],
+    colors: LabeledOption[],
+    statuses: LabeledOption[]
+  }>({
+    priorities: DEFAULT_GOAL_PRIORITIES,
+    colors: DEFAULT_GOAL_COLORS,
+    statuses: DEFAULT_GOAL_STATUSES,
+  });
   
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -73,11 +84,11 @@ export default function GoalsPage() {
       setSummary(summaryRes.data.summary);
       setAccounts(accountsRes.data.accounts?.filter((a: any) => a.type !== 'LIABILITY') || []);
       
-      const configs = configRes.data.data;
+      const configs = configRes.data.data || [];
       setGoalConfigs({
-        priorities: configs.find((c: any) => c.key === 'GOAL_PRIORITIES')?.value || [],
-        colors: configs.find((c: any) => c.key === 'GOAL_COLORS')?.value || [],
-        statuses: configs.find((c: any) => c.key === 'GOAL_STATUSES')?.value || []
+        priorities: mergeLabeledOptions(DEFAULT_GOAL_PRIORITIES, configs.find((c: any) => c.key === 'GOAL_PRIORITIES')?.value),
+        colors: mergeLabeledOptions(DEFAULT_GOAL_COLORS, configs.find((c: any) => c.key === 'GOAL_COLORS')?.value),
+        statuses: mergeLabeledOptions(DEFAULT_GOAL_STATUSES, configs.find((c: any) => c.key === 'GOAL_STATUSES')?.value),
       });
     } catch (err) {
       console.error(err);
