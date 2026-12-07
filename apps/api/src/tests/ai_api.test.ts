@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { scanSlipHandler } from '../controllers/ai.controller.js';
 import * as aiExtractionService from '../services/aiExtractionService.js';
+import { verificationService } from '../services/verification.service.js';
 
 vi.mock('../services/aiExtractionService.js', () => ({
   extractFromImage: vi.fn(),
@@ -64,6 +65,24 @@ describe('AI API Controller', () => {
         data: mockData,
         telemetry: mockTelemetry
       });
+    });
+  });
+
+  describe('verificationService.verifySlipPayload (NEX-92)', () => {
+    it('returns deterministic receiverName and amount matching payload patterns', async () => {
+      const kbank = await verificationService.verifySlipPayload('QR-0461-TEST');
+      expect(kbank.success).toBe(true);
+      expect(kbank.data.amount).toBe(8500);
+      expect(kbank.data.receiverName).toBe('เนรัญชรา (KBank)');
+      expect(Number.isNaN(new Date(kbank.data.transTime).getTime())).toBe(false);
+
+      const scb = await verificationService.verifySlipPayload('QR-6121-TEST');
+      expect(scb.data.amount).toBe(10000);
+      expect(scb.data.receiverName).toBe('เนรัญชรา (SCB/MyMo)');
+
+      const fallback = await verificationService.verifySlipPayload('SHORT-QR');
+      expect(fallback.data.amount).toBe(1250);
+      expect(fallback.data.receiverName).toBe('NEXWORTH CO., LTD.');
     });
   });
 });

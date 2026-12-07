@@ -20,9 +20,15 @@ export default async function aiRoutes(fastify: FastifyInstance) {
    * Handles pre-extracted QR payloads.
    */
   fastify.post('/verify-slip', async (request, reply) => {
-    const { payload } = request.body as { payload: string };
+    const body = request.body as { payload?: unknown } | undefined;
+    if (!body || typeof body.payload !== 'string' || !body.payload.trim()) {
+      return reply.status(400).send({
+        success: false,
+        error: 'Invalid or missing QR payload.',
+      });
+    }
     const { verificationService } = await import('../services/verification.service.js');
-    const result = await verificationService.verifySlipPayload(payload);
+    const result = await verificationService.verifySlipPayload(body.payload.trim());
     return reply.send(result);
   });
 

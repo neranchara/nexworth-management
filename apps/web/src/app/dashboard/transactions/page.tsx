@@ -384,61 +384,106 @@ export default function TransactionsPage() {
     if (!file) return;
     setIsScanning(true);
     try {
-      let realAmount = null;
+      let realAmount: string | null = null;
       let rawText = '';
-      let qrPayload = null;
+      let qrPayload: string | null = null;
 
       // Safe Hookสำหรับระบบ Automate Test (Playwright E2E Sandbox)
       if (typeof window !== 'undefined' && (window as any).__playwrightMockOCR) {
         const mockRes = await (window as any).__playwrightMockOCR(file);
-        realAmount = mockRes.amount;
-        rawText = mockRes.text;
-        qrPayload = mockRes.qrPayload;
+        realAmount = mockRes.amount ?? null;
+        rawText = mockRes.text || '';
+        qrPayload = mockRes.qrPayload ?? null;
       } else {
         const { scanAmountFromImage } = await import('../../../utils/ocrScanner');
         const res = await scanAmountFromImage(file);
         realAmount = res.amount;
-        rawText = res.text;
+        rawText = res.text || '';
         const { scanQRFromImage } = await import('../../../utils/qrScanner');
         qrPayload = await scanQRFromImage(file);
       }
-      
-      let verifiedData = null;
+
+      let verifiedData: any = null;
       if (qrPayload) {
-        const verifyRes = await api.post('/ai/verify-slip', { payload: qrPayload });
-        if (verifyRes.data.success) verifiedData = verifyRes.data.data;
+        try {
+          const verifyRes = await api.post('/ai/verify-slip', { payload: qrPayload });
+          if (verifyRes.data?.success && verifyRes.data?.data) {
+            verifiedData = verifyRes.data.data;
+          }
+        } catch {
+          // Keep OCR results if QR verification service fails transiently
+        }
+      }
+
+      const resolvedAmount =
+        realAmount && String(realAmount).trim()
+          ? String(realAmount).trim()
+          : verifiedData?.amount != null
+            ? String(verifiedData.amount)
+            : '';
+
+      if (!resolvedAmount) {
+        showAlert(t('alert.scanFailed'), 'error');
+        return;
+      }
+
+      let parsedDate = new Date();
+      if (verifiedData?.transTime) {
+        const candidate = new Date(verifiedData.transTime);
+        if (!Number.isNaN(candidate.getTime())) parsedDate = candidate;
       }
 
       const extracted = {
-        amount: realAmount ? realAmount : (verifiedData?.amount?.toString() || ''),
-        date: verifiedData?.transTime ? format(new Date(verifiedData.transTime), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'),
+        amount: resolvedAmount,
+        date: format(parsedDate, 'yyyy-MM-dd'),
         description: verifiedData?.receiverName ? `โอนให้ ${verifiedData.receiverName}` : 'สแกนจากสลิปธนาคาร',
         bankName: verifiedData?.bankName || ''
       };
-      
-      const matchAcc = accounts.find(a => 
-          a.name.toLowerCase().includes((extracted.bankName || rawText).toLowerCase()) ||
-          (rawText.toLowerCase().includes('kbank') && a.bank?.name === 'KBank')
-      );
 
-      const detectedCat = (rawText || '').toLowerCase();
-      const matchCat = categories.find(c => 
-          c.name.toLowerCase().includes(detectedCat) || 
-          (detectedCat.includes('อาหาร') && c.name === 'อาหารและเครื่องดื่ม')
-      );
+      const activeAccounts = accounts.filter((a) => a.isActive !== false);
+      const searchAccountText = `${extracted.bankName} ${rawText}`.trim().toLowerCase();
+      const matchAcc = searchAccountText
+        ? activeAccounts.find((a) => {
+            const accName = a.name.toLowerCase();
+            const bankName = a.bank?.name?.toLowerCase() || '';
+            return (
+              (accName.length > 0 && searchAccountText.includes(accName)) ||
+              (bankName.length > 0 && searchAccountText.includes(bankName)) ||
+              (extracted.bankName !== '' && accName.includes(extracted.bankName.toLowerCase())) ||
+              (searchAccountText.includes('kbank') &&
+                (bankName.includes('kbank') || bankName.includes('กสิกร') || accName.includes('กสิกร')))
+            );
+          })
+        : undefined;
+
+      const activeCategories = categories.filter((c) => c.isActive !== false);
+      const searchCategoryText = `${verifiedData?.category || ''} ${rawText}`.trim().toLowerCase();
+      const matchCat = searchCategoryText
+        ? activeCategories.find((c) => {
+            const catName = c.name.toLowerCase();
+            return (
+              (catName.length > 0 && searchCategoryText.includes(catName)) ||
+              (searchCategoryText.includes('อาหาร') && catName.includes('อาหาร'))
+            );
+          })
+        : undefined;
 
       setFormData(prev => ({
-          ...prev,
-          amount: extracted.amount,
-          date: extracted.date,
-          description: extracted.description,
-          fromAccountId: matchAcc?.id || prev.fromAccountId,
-          categoryId: matchCat?.id || prev.categoryId,
-          typeId: matchCat?.typeId || prev.typeId
+        ...prev,
+        amount: extracted.amount,
+        date: extracted.date,
+        description: extracted.description,
+        fromAccountId: matchAcc?.id || prev.fromAccountId,
+        categoryId: matchCat?.id || prev.categoryId,
+        typeId: matchCat?.typeId || prev.typeId
       }));
       showAlert(t('alert.scanned'), 'success');
-    } catch (err) { showAlert(t('alert.scanFailed'), 'error'); } 
-    finally { setIsScanning(false); if (scanFileRef.current) scanFileRef.current.value = ''; }
+    } catch {
+      showAlert(t('alert.scanFailed'), 'error');
+    } finally {
+      setIsScanning(false);
+      if (scanFileRef.current) scanFileRef.current.value = '';
+    }
   };
 
   const currentTypeBehavior = types.find(t => t.id === formData.typeId)?.behavior || 'EXPENSE';
@@ -460,13 +505,15 @@ export default function TransactionsPage() {
           <p className="text-[10px] text-slate-400 uppercase tracking-widest">{t('subtitle')}</p>
         </div>
         <div className="flex items-center gap-3">
-          <button 
-            onClick={() => setIsModalOpen(true)}
-            data-testid="transactions-header-btn-scan-slip"
-            className="bg-white/5 border border-white/5 text-emerald px-6 py-3 rounded-full text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 hover:bg-emerald/10 hover:border-emerald/20"
-          >
-            <Scan className="w-4 h-4" /> {t('scanSlip')}
-          </button>
+          {hasPermission('transactions', 'canCreate') && (
+            <button
+              onClick={openAddModal}
+              data-testid="transactions-header-btn-scan-slip"
+              className="bg-white/5 border border-white/5 text-emerald px-6 py-3 rounded-full text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 hover:bg-emerald/10 hover:border-emerald/20"
+            >
+              <Scan className="w-4 h-4" /> {t('scanSlip')}
+            </button>
+          )}
           
           {hasPermission('transactions', 'canCreate') && (
             <button 
