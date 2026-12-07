@@ -44,6 +44,7 @@ tmp/
 # docs: ignore by default; allow agent board, jira cards, and standards submodule
 docs/*
 !docs/IMPLEMENTATION_PLAN.md
+!docs/ENGINEERING_REVIEW_STANDARD.md
 !docs/jira-cards/
 !docs/jira-cards/**
 !docs/standards/
@@ -64,6 +65,7 @@ docs/*
 !GEMINI.md
 !.cursorrules
 !docs/IMPLEMENTATION_PLAN.md
+!docs/ENGINEERING_REVIEW_STANDARD.md
 !docs/jira-cards/**/*.md
 
 # Test results, coverage and logs

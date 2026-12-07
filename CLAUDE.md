@@ -36,6 +36,14 @@ See also: `.cursorrules` rules #10–#12, `AGENTS.md`, and `docs/standards/Devel
 
 Every interactive element needs `data-testid="[module]-[feature]-[elementtype]-[xxx]"`. Reuse IDs from `docs/standards/QA & Testing/e2e-locators-map.md`. See `.cursorrules` rule #11.
 
+## Pre-Code Impact Analysis & SA / BA / UX-UI (Jakob Nielsen) / QA Review (MANDATORY — `.cursorrules` #14)
+
+Never edit blindly. Before writing or modifying code, follow [docs/ENGINEERING_REVIEW_STANDARD.md](docs/ENGINEERING_REVIEW_STANDARD.md):
+
+1. **Dependency & Impact Ordering**: Security/Data-Integrity Foundations → High-Impact Bugs / Quick Wins → Core Features → Breaking Architecture Migrations.
+2. **Pre-Code Impact Analysis**: Audit producers/consumers across all workspaces, schema/migration needs, backward compatibility, mutation/concurrency risk, rollback safety, and test blast radius — then confirm with the user per Rules #1–#3.
+3. **4-Discipline Shift-Left Review**: Validate design through **SA** (architecture/transactions/security), **BA** (financial domain accuracy/BDD ACs/edge cases), **UX/UI (Jakob Nielsen's 10 Usability Heuristics)**, and **QA** (upfront risk-based test scenarios + `data-testid`).
+
 ## Post-Code 4-Layer Testing Pipeline (MANDATORY — `.cursorrules` #13)
 
 After writing/changing code, run and verify tests in this strict sequence covering **Unit**, **Functional**, **Integration**, and **E2E** tests:
