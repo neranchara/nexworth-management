@@ -654,8 +654,27 @@
     "pendingInvitationsDesc": "Awaiting user acceptance",
     "invite": "Invite Member",
     "inviteDesc": "Send access invitation",
-    "comingSoon": "Coming Soon",
-    "comingSoonDesc": "The invite member feature is currently in development and will be available in the next version.",
+    "form": {
+      "emailLabel": "Member Email",
+      "emailPlaceholder": "name@company.com",
+      "roleLabel": "Assign Role",
+      "selectRole": "Select a role",
+      "submit": "Send Invitation",
+      "sending": "Sending..."
+    },
+    "status": {
+      "PENDING": "PENDING",
+      "ACCEPTED": "ACCEPTED",
+      "REVOKED": "REVOKED",
+      "EXPIRED": "EXPIRED"
+    },
+    "revokeTitle": "Revoke Invitation",
+    "expiresLabel": "Exp",
+    "copyLinkTitle": "Invitation Link Ready",
+    "copyLinkEmailFallback": "Invitation created (SMTP not configured) — copy and share the link below.",
+    "copyLinkBtn": "Copy Link",
+    "copied": "Copied",
+    "noManagePermission": "Only Organization Admins or Owners can invite members or manage invitations.",
     "confirm": { "revoke": "Are you sure you want to revoke this invitation?" },
     "alert": { "invited": "Invitation sent successfully", "inviteFailed": "Failed to send invitation", "revoked": "Invitation revoked successfully", "revokeFailed": "Failed to revoke invitation" }
   },
@@ -746,6 +765,9 @@
       "processing": "Processing Invitation...",
       "successHeading": "Welcome Aboard",
       "errorHeading": "Action Failed",
+      "missingToken": "Invalid or missing invitation token.",
+      "successMessage": "You have successfully joined the organization!",
+      "errorFallback": "Failed to accept invitation. It may have expired or been processed already.",
       "goToDashboard": "GO TO DASHBOARD",
       "returnToDashboard": "RETURN TO DASHBOARD"
     }

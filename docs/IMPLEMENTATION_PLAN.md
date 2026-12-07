@@ -145,19 +145,15 @@
 - **Description:** Harden/complete member invitation & roles for Org owners (gap-close, not greenfield).
 
 ### 📘 [STORY] NEX-FEAT-03: Member Invitation & Role Assignment
-- **Linear:** [NEX-93](https://linear.app/nexstra/issue/NEX-93) (`v3.6.0`, Todo)
-- **Status:** [PARTIAL] ⚠️
-- **Already in code (DO NOT rebuild):**
-  - Prisma `Invitation` model
-  - API prefix `/api/v1/invitations` (+ controller)
-  - Setup → Team tab (`dashboard/team/page.tsx`)
-  - Accept page `apps/web/src/app/invite/accept/page.tsx`
-- **Remaining Sub-Tasks (gaps only):**
-  - [ ] **Audit AC:** Confirm roles (Admin / Editor / Viewer or current role names) match BA matrix.
-  - [ ] **RBAC:** Verify invite/revoke restricted to Org Admin (middleware/permission resource).
-  - [ ] **Mailer:** Confirm invitation email template sent in staging (not only DB row).
-  - [ ] **UI polish / i18n / data-testid** for Team + Accept flows per e2e map.
-  - [ ] **[NEEDS VERIFY]** End-to-end invite → accept → member appears (staging).
+- **Linear:** [NEX-93](https://linear.app/nexstra/issue/NEX-93) (`v3.6.0`, In Progress)
+- **Status:** [DONE IN CODE] ✅ — PR open; verified across real-Postgres HTTP integration, Web `TeamManagement.test.tsx`, and Headless Playwright E2E
+- **Evidence:** `apps/api/src/controllers/invitation.controller.ts`, `apps/api/src/services/invitation.service.ts`, `apps/api/src/services/mailer.service.ts`, `apps/web/src/app/dashboard/team/page.tsx`, `apps/web/src/app/invite/accept/page.tsx`, `apps/api/src/tests/invitation_integration.test.ts`, `apps/web/src/tests/TeamManagement.test.tsx`, `tests/e2e/team/team-invitation.spec.ts`
+- **Sub-Tasks:**
+  - [x] **Audit AC:** Supports dynamic active Org roles (`Admin`, `Owner`, `Editor`, `Viewer`, etc.), 7-day expiry (`EXPIRED`), case-insensitive email, exact BA Thai revoke error, and duplicate/member checks.
+  - [x] **RBAC & Security:** Fixed JWT `sub`/`role` claim mismatch, enforced Org Admin/Owner RBAC on `/invitations` & `GET /users`, blocked cross-tenant/inactive/Super Admin role IDOR, excluded raw `token` from `GET /invitations`, and minted fresh JWT+Session on accept.
+  - [x] **Mailer:** Sends real SMTP email when configured; gracefully falls back (`emailSent: false` + copyable invite link) when SMTP is unconfigured without 500 errors or orphan DB rows.
+  - [x] **UI polish / i18n / `data-testid`:** Restored Team Invite form (replacing Coming Soon), added copy-link banner, non-Admin safe view, `/invite/accept` `checkAuth()` + session refresh, TH/EN i18n, and full `data-testid` coverage.
+  - [x] **4-Layer Verification:** Real-Postgres HTTP `invitation_integration.test.ts`, Web `TeamManagement.test.tsx`, and Headless Playwright `team-invitation.spec.ts` wired into CI.
 
 ---
 
@@ -466,16 +462,13 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — merged PR #58, CI green), `NEX-91` (Thai UTF-8 Encoding & Label Integrity — merged PR #59, CI green), `NEX-92` (AI Slip Scanner Fix & 4-Layer Tests — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — merged PR #58, CI green), `NEX-91` (Thai UTF-8 Encoding & Label Integrity — merged PR #59, CI green), `NEX-92` (AI Slip Scanner Fix & 4-Layer Tests — merged PR #60, CI green), `NEX-93` (Team Invitation RBAC, IDOR, Mailer, UI & E2E — PR open)
 
-### Immediate focus (`v3.6.0` — `Todo` on Linear, ordered by Dependency & Impact per Rule #14)
-1. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
-
-### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
-2. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
-3. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
-4. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
-5. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
+### Immediate focus (`v3.6.0` / `v4.0.0` — `Backlog` on Linear, ordered by Dependency & Impact per Rule #14)
+1. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
+2. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
+3. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
+4. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
 
 ### Explicitly deferred / not on active board unless regression
 - NEX-BUG-05 Admin Ops polish, NEX-BUG-07 API 400 — re-open only with new bug report evidence

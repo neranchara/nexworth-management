@@ -38,6 +38,7 @@ export default function AccountSetupPage() {
             return (
               <button
                 key={tab.id}
+                data-testid={`setup-tab-${tab.id}`}
                 onClick={() => setActiveTab(tab.id as SettingsTab)}
                 className={clsx(
                   "w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-bold transition-all",

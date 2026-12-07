@@ -654,8 +654,27 @@
     "pendingInvitationsDesc": "รอการตอบรับจากผู้ใช้",
     "invite": "เชิญสมาชิก",
     "inviteDesc": "ส่งคำเชิญเข้าใช้งาน",
-    "comingSoon": "Coming Soon",
-    "comingSoonDesc": "ระบบเชิญสมาชิกอยู่ระหว่างพัฒนา จะเปิดใช้งานในเวอร์ชันถัดไป",
+    "form": {
+      "emailLabel": "อีเมลสมาชิก",
+      "emailPlaceholder": "name@company.com",
+      "roleLabel": "บทบาท (Role)",
+      "selectRole": "เลือกบทบาท",
+      "submit": "ส่งคำเชิญ",
+      "sending": "กำลังส่งคำเชิญ..."
+    },
+    "status": {
+      "PENDING": "รอดำเนินการ",
+      "ACCEPTED": "ตอบรับแล้ว",
+      "REVOKED": "ถูกยกเลิก",
+      "EXPIRED": "หมดอายุ"
+    },
+    "revokeTitle": "ยกเลิกคำเชิญ",
+    "expiresLabel": "หมดอายุ",
+    "copyLinkTitle": "ลิงก์คำเชิญพร้อมแชร์",
+    "copyLinkEmailFallback": "สร้างคำเชิญแล้ว (ระบบอีเมลยังไม่ได้ตั้งค่า) — คัดลอกลิงก์ด้านล่างส่งให้สมาชิกได้ทันที",
+    "copyLinkBtn": "คัดลอกลิงก์",
+    "copied": "คัดลอกแล้ว",
+    "noManagePermission": "เฉพาะ Admin หรือ Owner ขององค์กรเท่านั้นที่สามารถเชิญสมาชิกหรือยกเลิกคำเชิญได้",
     "confirm": { "revoke": "แน่ใจหรือไม่? ต้องการยกเลิกคำเชิญนี้" },
     "alert": { "invited": "ส่งคำเชิญสำเร็จ", "inviteFailed": "ส่งคำเชิญไม่สำเร็จ", "revoked": "ยกเลิกคำเชิญสำเร็จ", "revokeFailed": "ยกเลิกคำเชิญไม่สำเร็จ" }
   },
@@ -746,6 +765,9 @@
       "processing": "กำลังดำเนินการ...",
       "successHeading": "ยินดีต้อนรับ",
       "errorHeading": "ดำเนินการไม่สำเร็จ",
+      "missingToken": "ลิงก์คำเชิญไม่ถูกต้องหรือไม่มีรหัสยืนยัน",
+      "successMessage": "คุณเข้าร่วมองค์กรเรียบร้อยแล้ว!",
+      "errorFallback": "ไม่สามารถตอบรับคำเชิญได้ ลิงก์อาจหมดอายุหรือถูกใช้งานไปแล้ว",
       "goToDashboard": "ไปยังแดชบอร์ด",
       "returnToDashboard": "กลับแดชบอร์ด"
     }

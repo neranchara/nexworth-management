@@ -5,7 +5,7 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { prisma } from '../lib/prisma.js';
 
 export default async function userRoutes(server: FastifyInstance) {
-  server.get('/users', { preHandler: [authenticate, requireRole(['Admin'])] }, listUsersHandler);
+  server.get('/users', { preHandler: [authenticate, requireRole(['Admin', 'Owner'])] }, listUsersHandler);
   server.post('/users', { preHandler: [authenticate, requireRole(['Admin'])] }, createUserHandler);
   server.put<{ Params: { id: string } }>('/users/:id', { preHandler: [authenticate] }, updateUserHandler);
   server.patch<{ Params: { id: string } }>('/users/:id', { preHandler: [authenticate] }, updateUserHandler);
