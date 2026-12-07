@@ -73,6 +73,7 @@ jobs:
           src/tests/loan.controller.test.ts
           src/tests/password_reset.test.ts
           src/tests/mask_sensitive_data.test.ts
+          src/tests/reconciliation.test.ts
           src/tests/rsa_login.test.ts
           src/tests/version_integrity.test.ts
           src/tests/ai_api.test.ts
@@ -88,6 +89,7 @@ jobs:
           src/tests/utf8-encoding.integration.test.ts
           src/tests/verify-slip.integration.test.ts
           src/tests/invitation_integration.test.ts
+          src/tests/reconciliation.integration.test.ts
           src/tests/master-data.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts
@@ -124,6 +126,7 @@ jobs:
           src/tests/TransactionsUX.test.tsx
           src/tests/TransactionsAIScanner.test.tsx
           src/tests/TeamManagement.test.tsx
+          src/tests/ReconcileModal.test.tsx
           src/tests/MasterDataManagement.test.tsx
           src/tests/MobileBottomNav.test.tsx
           src/tests/CashflowHealthWidget.test.tsx

@@ -21,12 +21,14 @@ import {
   Eye,
   ArrowRightLeft,
   Loader2,
+  ShieldCheck,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Account, Bank } from '@/types/models';
 import GlassCard from '@/components/ui/GlassCard';
 import BankIcon from '@/components/ui/BankIcon';
+import ReconcileModal from '@/components/accounts/ReconcileModal';
 import { useTranslations } from 'next-intl';
 import { DEFAULT_ACCOUNT_TYPES, mergeLabeledOptions, type AccountTypeOption } from '@/utils/uiLabels';
 
@@ -61,6 +63,7 @@ export default function AccountsManagementPage() {
   const [reassignSource, setReassignSource] = useState<Account | null>(null);
   const [reassignTargetId, setReassignTargetId] = useState('');
   const [isReassigning, setIsReassigning] = useState(false);
+  const [isReconcileOpen, setIsReconcileOpen] = useState(false);
   
   // Form fields
   const [formData, setFormData] = useState<{
@@ -350,6 +353,18 @@ export default function AccountsManagementPage() {
               </button>
             ))}
           </div>
+
+          {(user?.role === 'Admin' || user?.role === 'Owner' || user?.isSystemAdmin) && (
+            <button
+              type="button"
+              onClick={() => setIsReconcileOpen(true)}
+              data-testid="accounts-list-btn-reconcile"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border bg-white/5 border-white/10 text-emerald hover:bg-emerald/10 hover:border-emerald/30 transition-all"
+            >
+              <ShieldCheck size={13} />
+              {t('reconcile.openBtn')}
+            </button>
+          )}
 
           {hasPermission('accounts', 'canCreate') && (
             <button
@@ -817,6 +832,15 @@ export default function AccountsManagementPage() {
         </div>,
         document.body
       )}
+
+      <ReconcileModal
+        isOpen={isReconcileOpen}
+        onClose={() => setIsReconcileOpen(false)}
+        onRepaired={() => {
+          fetchAccountsAndBanks();
+          showAlert(t('reconcile.repairedToast'), 'success');
+        }}
+      />
     </div>
   );
 }
