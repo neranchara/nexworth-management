@@ -202,13 +202,13 @@ test.describe('Thai UTF-8 Encoding & Label Integrity E2E Smoke (NEX-91)', () => 
 
     // 1. Categories page renders Thai category & type cleanly
     await masterData.gotoCategories();
-    await expect(page.getByText(thaiCategoryName)).toBeVisible();
+    await expect(page.getByText(thaiCategoryName, { exact: true }).first()).toBeVisible();
     await assertNoMojibake('Categories page');
 
     // 2. Assets page & Add Asset modal render Thai asset and ACCOUNT_TYPES dropdown cleanly
     await page.goto('/dashboard/assets');
     await expect(page.getByTestId('assets-list-btn-add-asset')).toBeVisible();
-    await expect(page.getByText(thaiSavingAccName)).toBeVisible();
+    await expect(page.getByText(thaiSavingAccName, { exact: true }).first()).toBeVisible();
     await assertNoMojibake('Assets page');
 
     await page.getByTestId('assets-list-btn-add-asset').click();
@@ -220,8 +220,8 @@ test.describe('Thai UTF-8 Encoding & Label Integrity E2E Smoke (NEX-91)', () => 
 
     // 3. Accounts page renders Thai accounts cleanly
     await masterData.gotoAccounts();
-    await expect(page.getByText(thaiSavingAccName)).toBeVisible();
-    await expect(page.getByText(thaiCashflowAccName)).toBeVisible();
+    await expect(page.getByText(thaiSavingAccName, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(thaiCashflowAccName, { exact: true }).first()).toBeVisible();
     await assertNoMojibake('Accounts page');
 
     // 4. Transactions page & Add Transaction modal render Thai transaction, category, and account options cleanly
@@ -257,7 +257,7 @@ test.describe('Thai UTF-8 Encoding & Label Integrity E2E Smoke (NEX-91)', () => 
     });
 
     await masterData.gotoTypes();
-    await expect(page.getByText(thaiTypeName)).toBeVisible();
+    await expect(page.getByText(thaiTypeName, { exact: true }).first()).toBeVisible();
     await assertNoMojibake('Types page with corrupted /configs');
 
     await page.getByTestId('types-list-btn-add-type').click();
