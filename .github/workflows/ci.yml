@@ -86,6 +86,7 @@ jobs:
           src/tests/dashboard.integration.test.ts
           src/tests/audit-masking.integration.test.ts
           src/tests/utf8-encoding.integration.test.ts
+          src/tests/verify-slip.integration.test.ts
           src/tests/master-data.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts
@@ -120,6 +121,7 @@ jobs:
           src/tests/TransactionsFilteredSummary.test.tsx
           src/tests/TransactionsConcurrencyAndEdit.test.tsx
           src/tests/TransactionsUX.test.tsx
+          src/tests/TransactionsAIScanner.test.tsx
           src/tests/MasterDataManagement.test.tsx
           src/tests/MobileBottomNav.test.tsx
           src/tests/CashflowHealthWidget.test.tsx
