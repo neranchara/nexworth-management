@@ -1,18 +1,14 @@
-// READ-ONLY diagnostic script - does not write/modify/delete anything.
-// Reconciles each of a user's accounts' stored Asset.amount against a fresh sum of that
-// account's Transaction history, and flags likely-duplicate transactions - including
-// where each "duplicate" actually transfers to (via linkedTransactionId), so a transfer
-// fanned out to several different destination accounts isn't mistaken for a true dupe.
-//
-// NOTE: only reconciles Asset.amount (not Liability.amount) - liability-type accounts
-// (e.g. credit cards) will show "storedBalance: undefined" and a bogus-looking MISMATCH;
-// that's a limitation of this script, not a real discrepancy.
+// READ-ONLY diagnostic CLI script - does not write/modify/delete anything.
+// Uses the shared canonical `scanOrganizationIntegrity()` engine (NEX-95), supporting
+// BOTH Asset.amount and Liability.amount accounts, duplicate-transfer checks, and
+// anomaly date detection (outside Safe Zone 1900–2100).
 //
 // Usage:
 //   DATABASE_URL="<connection string>" npx tsx src/scripts/audit-account-balances.ts <email> [accountType]
 //
-// accountType is optional (e.g. CASHFLOW) - omit it to audit every account for that user.
+// accountType is optional (e.g. CASHFLOW, LIABILITY) - omit it to audit every account for that org.
 import { prisma, logConnectedDatabase } from '../lib/prisma-script.js';
+import { scanOrganizationIntegrity } from '../services/reconciliation.service.js';
 
 async function main() {
   await logConnectedDatabase();
@@ -24,98 +20,43 @@ async function main() {
     process.exit(1);
   }
 
-  const user = await prisma.user.findFirst({ where: { email } });
-  if (!user) { console.log(`User not found: ${email}`); return; }
-
-  const accounts = await prisma.account.findMany({
-    where: { organizationId: user.organizationId, ...(accountType ? { type: accountType } : {}) },
-    include: { asset: true, bank: true }
-  });
-
-  // id -> name, for resolving a duplicate transaction's transfer destination.
-  const allAccountsInOrg = await prisma.account.findMany({
-    where: { organizationId: user.organizationId },
-    select: { id: true, name: true, type: true }
-  });
-  const accountNameById = new Map(allAccountsInOrg.map(a => [a.id, `${a.name} (${a.type})`]));
-
-  console.log(`=== Accounts for ${email}${accountType ? ` (type=${accountType})` : ''} ===`);
-  for (const a of accounts) {
-    console.log({ id: a.id, name: a.name, type: a.type, bank: a.bank?.name, isActive: a.isActive, storedBalance: a.asset?.amount });
+  const user = await prisma.user.findFirst({ where: { email: email.toLowerCase().trim() } });
+  if (!user || !user.organizationId) {
+    console.log(`User or organization not found: ${email}`);
+    return;
   }
 
-  for (const acc of accounts) {
-    console.log(`\n\n========================================`);
-    console.log(`=== "${acc.name}" (${acc.id}) ===`);
-    console.log(`========================================`);
+  const report = await scanOrganizationIntegrity(
+    user.organizationId,
+    accountType ? { accountType } : {},
+    prisma
+  );
 
-    const txs = await prisma.transaction.findMany({
-      where: { accountId: acc.id },
-      include: { type: true, category: true },
-      orderBy: { date: 'asc' }
-    });
-    console.log(`Total transactions: ${txs.length}`);
+  console.log(`\n=== Balance Reconciliation Summary for ${email}${accountType ? ` (type=${accountType})` : ''} ===`);
+  console.log(report.summary);
 
-    let runningBalance = 0;
-    const seen = new Map<string, typeof txs>();
-    for (const tx of txs) {
-      const sign = tx.direction === 'FROM' ? -1 : 1;
-      runningBalance += sign * Math.abs(tx.amount);
-      const key = `${tx.date.toISOString().slice(0, 10)}|${tx.amount}|${tx.description || ''}`;
-      const group = seen.get(key) || [];
-      group.push(tx);
-      seen.set(key, group);
+  for (const acc of report.accounts) {
+    const status = acc.isMatch ? 'OK' : '<-- MISMATCH!';
+    console.log(
+      `\n[${acc.isLiability ? 'LIABILITY' : 'ASSET'}] "${acc.accountName}" (${acc.accountType}, active=${acc.isActive})` +
+        `\n  stored=${acc.storedBalance.toFixed(2)} | ledger=${acc.calculatedBalance.toFixed(2)} | diff=${acc.diff.toFixed(2)}  ${status}` +
+        `\n  transactions=${acc.transactionCount} | duplicateWarnings=${acc.duplicateWarnings.length}`
+    );
+    for (const dup of acc.duplicateWarnings) {
+      console.log(`    dup x${dup.count}: ${dup.key} -> ids=${dup.transactionIds.join(', ')}`);
     }
+  }
 
-    const stored = acc.asset?.amount ?? 0;
-    console.log(`\nComputed balance from all transactions: ${runningBalance.toFixed(2)}`);
-    console.log(`Stored Asset.amount (what the app shows): ${stored.toFixed(2)}`);
-    console.log(`Difference: ${(stored - runningBalance).toFixed(2)}  ${Math.abs(stored - runningBalance) > 0.01 ? '<-- MISMATCH!' : '(matches, OK)'}`);
-
-    console.log('\n--- Possible duplicates (same date+amount+description more than once) ---');
-    let dupCount = 0;
-    for (const [key, group] of seen.entries()) {
-      if (group.length > 1) {
-        dupCount++;
-        console.log(`  x${group.length}:  ${key}`);
-        for (const tx of group) {
-          const linkedToAccount = tx.linkedTransactionId
-            ? await prisma.transaction.findUnique({ where: { id: tx.linkedTransactionId }, select: { accountId: true } })
-            : null;
-          const destination = linkedToAccount ? (accountNameById.get(linkedToAccount.accountId) ?? linkedToAccount.accountId) : null;
-          console.log(`      id=${tx.id}  linkedTransactionId=${tx.linkedTransactionId ?? '(none)'}  ${destination ? `-> transfers to: ${destination}` : '(no linked transaction - likely not a transfer)'}`);
-        }
-      }
+  if (report.anomalyDates.length > 0) {
+    console.log(`\n=== Anomaly Transaction Dates (${report.anomalyDates.length}) ===`);
+    for (const item of report.anomalyDates) {
+      console.log(
+        `  tx=${item.transactionId} (${item.accountName}) current=${item.currentDate} -> suggested=${item.suggestedDate} [${item.reason}]`
+      );
     }
-    if (dupCount === 0) console.log('  (none found)');
-
-    console.log('\n--- Largest 15 transactions by absolute amount ---');
-    const sorted = [...txs].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 15);
-    for (const tx of sorted) {
-      console.log({
-        date: tx.date.toISOString().slice(0, 10),
-        amount: tx.amount,
-        direction: tx.direction,
-        behavior: tx.type?.behavior,
-        category: tx.category?.name,
-        description: tx.description,
-        linkedTransactionId: tx.linkedTransactionId || null
-      });
-    }
-
-    console.log('\n--- Monthly totals (income / expense / net) ---');
-    const months = new Map<string, { income: number; expense: number }>();
-    for (const tx of txs) {
-      const monthKey = tx.date.toISOString().slice(0, 7);
-      const m = months.get(monthKey) || { income: 0, expense: 0 };
-      if (tx.direction === 'FROM') m.expense += Math.abs(tx.amount);
-      else m.income += Math.abs(tx.amount);
-      months.set(monthKey, m);
-    }
-    for (const [month, m] of [...months.entries()].sort()) {
-      console.log(`  ${month}: income=${m.income.toFixed(2)}  expense=${m.expense.toFixed(2)}  net=${(m.income - m.expense).toFixed(2)}`);
-    }
+  } else {
+    console.log('\n=== Anomaly Transaction Dates: none found ===');
   }
 }
 
-main().catch(e => console.error(e)).finally(() => prisma.$disconnect());
+main().catch((e) => console.error(e)).finally(() => prisma.$disconnect());

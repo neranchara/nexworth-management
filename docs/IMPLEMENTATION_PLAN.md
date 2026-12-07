@@ -219,12 +219,14 @@
   - [ ] **[NEEDS VERIFY]** Staging: start/stop View-As, mutations blocked, audit/security logs visible.
 
 ### 📘 [STORY] NEX-FEAT-08: Balance Reconciliation & Data Sanitizer (Fix-it Tool)
-- **Linear:** [NEX-95](https://linear.app/nexstra/issue/NEX-95) (`v3.6.0`, Backlog)
-- **Status:** [PARTIAL] ⚠️ / [PLANNED] 📅
-- **Note:** Some reconciliation/diagnostic pieces may exist under admin ops — **grep before writing new engine**.
+- **Linear:** [NEX-95](https://linear.app/nexstra/issue/NEX-95) (`v3.6.0`, In Progress)
+- **Status:** [DONE IN CODE] ✅ — PR open; verified across API unit, real-Postgres integration, Web `ReconcileModal.test.tsx`, and Headless Playwright E2E
+- **Evidence:** `apps/api/src/services/reconciliation.service.ts`, `apps/api/src/controllers/reconciliation.controller.ts`, `apps/api/src/routes/account.routes.ts`, `apps/api/src/scripts/audit-account-balances.ts`, `apps/web/src/components/accounts/ReconcileModal.tsx`, `apps/web/src/app/dashboard/accounts/page.tsx`, `apps/api/src/tests/reconciliation.test.ts`, `apps/api/src/tests/reconciliation.integration.test.ts`, `apps/web/src/tests/ReconcileModal.test.tsx`, `tests/e2e/accounts/reconciliation-sanitizer.spec.ts`
 - **Sub-Tasks:**
-  - [ ] Inventory existing reconcile/diagnostic endpoints & scripts.
-  - [ ] Fill only missing: aggregation query / repair script / staging tests per BA AC.
+  - [x] Shared canonical `reconciliation.service.ts` using `getAssetMultiplier()` for BOTH Asset & Liability accounts + anomaly date detection (`1900–2100`, Thai BE `-543` & `createdAt` fallback) + duplicate non-transfer warnings.
+  - [x] Admin/Owner API `GET /api/v1/accounts/reconcile` (dry-run) & `POST /api/v1/accounts/reconcile` (atomic `$transaction` balance + `GoalAllocation` sync, date sanitizer, mandatory `reason` + masked `AuditLog`) + upgraded CLI `audit-account-balances.ts`.
+  - [x] Web `ReconcileModal` on `/dashboard/accounts` with dry-run summary, mismatch/anomaly tables, mandatory reason input, TH/EN i18n, and `data-testid` coverage.
+  - [x] 4-layer CI tests (API Unit + Real Postgres Integration + Web Unit + Headless Playwright E2E).
 
 ---
 
@@ -462,13 +464,12 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — merged PR #58, CI green), `NEX-91` (Thai UTF-8 Encoding & Label Integrity — merged PR #59, CI green), `NEX-92` (AI Slip Scanner Fix & 4-Layer Tests — merged PR #60, CI green), `NEX-93` (Team Invitation RBAC, IDOR, Mailer, UI & E2E — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — merged PR #58, CI green), `NEX-91` (Thai UTF-8 Encoding & Label Integrity — merged PR #59, CI green), `NEX-92` (AI Slip Scanner Fix & 4-Layer Tests — merged PR #60, CI green), `NEX-93` (Team Invitation RBAC, IDOR, Mailer, UI & E2E — merged PR #61, CI green), `NEX-95` (Balance Reconciliation & Data Sanitizer — PR open)
 
-### Immediate focus (`v3.6.0` / `v4.0.0` — `Backlog` on Linear, ordered by Dependency & Impact per Rule #14)
-1. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
-2. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
-3. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
-4. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
+### Immediate focus (`v4.0.0` — `Backlog` on Linear, ordered by Dependency & Impact per Rule #14)
+1. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
+2. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
+3. Production E2E handover / release tagging (`v3.6.0`) on `main` (Solo Simplified Flow)
 
 ### Explicitly deferred / not on active board unless regression
 - NEX-BUG-05 Admin Ops polish, NEX-BUG-07 API 400 — re-open only with new bug report evidence
