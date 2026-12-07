@@ -202,13 +202,13 @@
   - [ ] Ops UI explorer completeness vs BA AC (if gaps).
 
 ### 📘 [STORY] NEX-SEC-01: Sensitive Data Masking (PII Masking) in Audit Logs (KAN-103)
-- **Linear:** [NEX-94](https://linear.app/nexstra/issue/NEX-94) (`v3.6.0`, Todo)
-- **Status:** [PLANNED] 📅
-- **Gap:** Current middleware stores raw `JSON.parse(JSON.stringify(old/new))` — **no masking yet**.
+- **Linear:** [NEX-94](https://linear.app/nexstra/issue/NEX-94) (`v3.6.0`, In Progress)
+- **Status:** [DONE IN CODE] ✅ — PR open; verified by unit & real-Postgres CI integration tests
+- **Evidence:** `apps/api/src/utils/maskSensitiveData.ts`, `apps/api/src/lib/prisma.ts`, `apps/api/src/controllers/auth.controller.ts`, `apps/api/src/tests/mask_sensitive_data.test.ts`, `apps/api/src/tests/audit-masking.integration.test.ts`
 - **Sub-Tasks:**
-  - [ ] Utility: recursive `maskSensitiveData` (password hashes, tokens, secrets).
-  - [ ] Integrate into audit middleware before write.
-  - [ ] Staging verify: no raw credentials in `AuditLog` blobs.
+  - [x] Utility: recursive `maskSensitiveData` (password hashes, tokens, secrets, pairingCode, email, accountNumber, lineUserId, phoneNumber — immutable deep-clone, circular/BigInt/Date safe).
+  - [x] Integrate into Prisma audit middleware (`prisma.ts`) & mask `entityId` email on `PASSWORD_RESET` (`auth.controller.ts`).
+  - [x] Real Postgres CI integration test (`audit-masking.integration.test.ts`): zero raw credentials/PII in `AuditLog` blobs while Prisma return objects stay unmutated.
 
 ---
 
@@ -468,19 +468,18 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis, Dependency-First Ordering & SA/BA/UX Jakob Nielsen/QA Standard — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis & SA/BA/UX/QA Standard — merged PR #57, CI green), `NEX-94` (PII & Secret Masking in Audit Logs — PR open)
 
 ### Immediate focus (`v3.6.0` — `Todo` on Linear, ordered by Dependency & Impact per Rule #14)
-1. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII & Secret masking on existing AuditLog middleware *(foundation before invite/reconcile/encryption)*  
-2. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — close remaining Thai encoding test/verification gaps *(quick win)*  
-3. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align AI slip unit tests with current OCR/QR + `/ai/verify-slip` flow & wire into CI *(quick win)*  
-4. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
+1. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — close remaining Thai encoding test/verification gaps *(quick win)*  
+2. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align AI slip unit tests with current OCR/QR + `/ai/verify-slip` flow & wire into CI *(quick win)*  
+3. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
 
 ### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
-5. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
-6. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
-7. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
-8. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
+4. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
+5. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
+6. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
+7. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
 
 ### Explicitly deferred / not on active board unless regression
 - NEX-BUG-05 Admin Ops polish, NEX-BUG-07 API 400 — re-open only with new bug report evidence
