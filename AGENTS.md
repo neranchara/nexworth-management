@@ -4,9 +4,10 @@ This file applies to **every** agent/tool working in this repository: Cursor, Cl
 
 ## Read first (mandatory)
 
-1. **[.cursorrules](.cursorrules)** — full mandatory project rules (#1–#13)
-2. **[docs/standards/Development & Git/GIT_WORKFLOW.md](docs/standards/Development%20&%20Git/GIT_WORKFLOW.md)** — Solo Simplified Git Flow
-3. **`docs/standards/`** — QA, testing, architecture standards (submodule; sync if empty)
+1. **[.cursorrules](.cursorrules)** — full mandatory project rules (#1–#14)
+2. **[docs/ENGINEERING_REVIEW_STANDARD.md](docs/ENGINEERING_REVIEW_STANDARD.md)** — Pre-Code Impact Analysis, Dependency-First Ordering & SA / BA / UX-UI (Jakob Nielsen) / QA Review Standard (#14)
+3. **[docs/standards/Development & Git/GIT_WORKFLOW.md](docs/standards/Development%20&%20Git/GIT_WORKFLOW.md)** — Solo Simplified Git Flow
+4. **`docs/standards/`** — QA, testing, architecture standards (submodule; sync if empty)
 
 If `docs/standards` is empty:
 
@@ -36,6 +37,18 @@ git branch -d feature/NEX-xxx
 ```
 
 Tiny safe edits (typo / docs / one-line rule) may commit directly on `main` after pull.
+
+## Mandatory Pre-Code Impact Analysis & 4-Discipline Review (#14)
+
+Never edit code blindly. Before implementing or modifying code, **every** agent MUST follow [docs/ENGINEERING_REVIEW_STANDARD.md](docs/ENGINEERING_REVIEW_STANDARD.md):
+
+1. **Order work by Dependency & Impact** — Security/Data-Integrity Foundations → High-Impact Bugs / Quick Wins → Core Features → Cross-Cutting Architecture Migrations.
+2. **Run Pre-Code Impact Analysis** — grep across all workspaces (`api`, `web`, `bot`, `packages/*`, `tests/`) to check Producers/Consumers, Schema/Migration, Backward Compatibility, Mutation/Concurrency Risk, Rollback Safety, and Test Blast Radius before editing (paired with Rules #1–#3 permission check).
+3. **Apply 4-Discipline Shift-Left Review**:
+   - **SA:** clean boundaries, no duplication, atomic `$transaction` + `FOR UPDATE`, IDOR/PII/security safety.
+   - **BA:** accurate financial domain rules, unambiguous BDD ACs in Linear, edge cases (`0`, negative, inactive, timezone, TH/EN i18n).
+   - **UX/UI (Jakob Nielsen's 10 Usability Heuristics):** visibility of status, real-world match, user control, consistency, error prevention, recognition over recall, efficiency, minimalist layout/proximity, clear error recovery, contextual help.
+   - **QA (Shift-Left):** design happy/edge/security/layout test scenarios upfront, enforce `data-testid` (#11), and execute the 4-layer testing pipeline (#13).
 
 ## Mandatory Post-Code Testing Pipeline (#13)
 

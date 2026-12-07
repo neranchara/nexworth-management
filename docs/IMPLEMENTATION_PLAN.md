@@ -23,7 +23,7 @@
 4. ถ้าพบว่าสถานะในไฟล์นี้ผิดจากโค้ด: **แก้บอร์ดนี้ก่อน** แล้วค่อย code
 5. รายละเอียด Git: `docs/standards/Development & Git/GIT_WORKFLOW.md` · กฎรวม: `.cursorrules` · ข้ามค่าย: `AGENTS.md`
 
-**Last synced against codebase & Linear:** 2026-12-06 (`NEX-37`–`NEX-105`)
+**Last synced against codebase & Linear:** 2026-12-07 (`NEX-37`–`NEX-106`)
 
 ---
 
@@ -468,18 +468,18 @@
 - `v1.0.0`–`v3.3.0`: `NEX-40`–`NEX-73` (Core MVP, Multi-tenant, Auth/IDOR, Bots, Monorepo, Gemini 3, RSA/Ops, Cashflow Health, Settings, Password Reset, Telemetry/Perf, Dynamic Config P1–P6, GOAL_SAVING, Lendings, i18n TH/EN, Dark/Light Theme)
 - `v3.4.0`: `NEX-74`–`NEX-90` (Credit Card `LIABILITY_PAYMENT`/DEBT, Ledger Integrity, `SAVING`/`INVESTMENT` split, Goals Virtual/RBAC, Transactions summary, Accounts `isPersonal`, Prod Deploy fixes)
 - `v3.5.0`: `NEX-37` (merged & live), `NEX-38` (CI Done), `NEX-39` (merged PR #47, CI green), `NEX-98` (merged PR #48, CI green), `NEX-101` (merged PR #49, CI green), `NEX-99` (merged PR #50, CI green), `NEX-102` (merged PR #52, Playwright Headless E2E CI green)
-- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — PR open)
+- `v3.6.0`: `NEX-100` (Master Data Active/Inactive, `_count`, Reassign — merged PR #53, CI green), `NEX-103` (Dashboard UX cleanup — merged PR #54, CI green), `NEX-104` (Dashboard 2-Zone Financial Architecture — merged PR #55, CI green), `NEX-105` (Dashboard remove nested scrollbar & tighten vertical spacing — merged PR #56, CI green), `NEX-106` (Rule #14 Pre-Code Impact Analysis, Dependency-First Ordering & SA/BA/UX Jakob Nielsen/QA Standard — PR open)
 
-### Immediate focus (`v3.6.0` — `Todo` on Linear)
-1. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — finish encoding gaps + staging verify Thai UI  
-2. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align slip tests + staging real-slip verify  
-3. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII masking on existing AuditLog middleware  
-4. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — invite email + RBAC AC + E2E verify (not new schema)
+### Immediate focus (`v3.6.0` — `Todo` on Linear, ordered by Dependency & Impact per Rule #14)
+1. **[NEX-94](https://linear.app/nexstra/issue/NEX-94)** (`NEX-SEC-01` / `KAN-103`) — PII & Secret masking on existing AuditLog middleware *(foundation before invite/reconcile/encryption)*  
+2. **[NEX-91](https://linear.app/nexstra/issue/NEX-91)** (`NEX-BUG-03`) — close remaining Thai encoding test/verification gaps *(quick win)*  
+3. **[NEX-92](https://linear.app/nexstra/issue/NEX-92)** (`NEX-BUG-04`) — align AI slip unit tests with current OCR/QR + `/ai/verify-slip` flow & wire into CI *(quick win)*  
+4. **[NEX-93](https://linear.app/nexstra/issue/NEX-93)** (`NEX-FEAT-03`) — Team Invitation RBAC, Mailer, i18n, `data-testid` & E2E verify *(after `NEX-94`)*
 
 ### Up next (`v3.6.0` / `v4.0.0` — `Backlog` on Linear)
-5. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — reconcile tool — inventory then gap-fill (`v3.6.0`)  
-6. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly cookies auth migration (`v4.0.0`)  
-7. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`)  
+5. **[NEX-95](https://linear.app/nexstra/issue/NEX-95)** (`NEX-FEAT-08`) — Balance Reconciliation & Data Sanitizer tool (`v3.6.0`, *after `NEX-94`, before `NEX-97`*)  
+6. **[NEX-96](https://linear.app/nexstra/issue/NEX-96)** (`NEX-FEAT-04`) — HttpOnly & Secure Cookies JWT migration (`v4.0.0`, *after all `v3.6.0` features & E2E stabilize*)  
+7. **[NEX-97](https://linear.app/nexstra/issue/NEX-97)** (`NEX-FEAT-05`) — AES-256-GCM encryption at rest — **SA design first** (`v4.0.0`, *final phase after `NEX-94` + `NEX-95` + `NEX-96`*)  
 8. Production E2E handover / release tagging on `main` (Solo Simplified Flow)
 
 ### Explicitly deferred / not on active board unless regression
