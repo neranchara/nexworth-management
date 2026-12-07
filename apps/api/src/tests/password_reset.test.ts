@@ -163,6 +163,13 @@ describe('Password Reset Security Flow', () => {
     expect(prisma.passwordReset.update).toHaveBeenCalledWith(expect.objectContaining({
       data: { used: true }
     }));
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'PASSWORD_RESET',
+        entity: 'User',
+        entityId: 'te***@nexworth.cc',
+      }),
+    }));
     expect(mockReply.send).toHaveBeenCalledWith(expect.objectContaining({
       message: expect.stringContaining('successfully')
     }));

@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { getContext } from './context';
+import { maskSensitiveData } from '../utils/maskSensitiveData';
 
 const isTest = !!process.env.VITEST || process.env.NODE_ENV === 'test';
 const prisma = new PrismaClient({
@@ -49,8 +50,8 @@ prisma.$use(async (params, next) => {
           entity: params.model || 'Unknown',
           entityId: String(entityId),
           organizationId: resolvedOrgId,
-          oldValue: oldValue ? JSON.parse(JSON.stringify(oldValue)) : null,
-          newValue: result && !['delete', 'deleteMany'].includes(params.action) ? JSON.parse(JSON.stringify(result)) : null,
+          oldValue: oldValue ? maskSensitiveData(oldValue) : null,
+          newValue: result && !['delete', 'deleteMany'].includes(params.action) ? maskSensitiveData(result) : null,
           performedBy: context?.userId || 'SYSTEM',
           ipAddress: context?.ip || null,
           userAgent: null,

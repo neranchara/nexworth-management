@@ -72,6 +72,7 @@ jobs:
           src/tests/bulk_import_integrity.test.ts
           src/tests/loan.controller.test.ts
           src/tests/password_reset.test.ts
+          src/tests/mask_sensitive_data.test.ts
           src/tests/rsa_login.test.ts
           src/tests/version_integrity.test.ts
           src/tests/ai_api.test.ts
@@ -83,6 +84,7 @@ jobs:
           src/tests/loan.integration.test.ts
           src/tests/transaction.integration.test.ts
           src/tests/dashboard.integration.test.ts
+          src/tests/audit-masking.integration.test.ts
           src/tests/master-data.integration.test.ts
           src/tests/role_permission_integration.test.ts
           src/tests/target_amount_and_role_deactivation.test.ts

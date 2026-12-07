@@ -4,6 +4,7 @@ import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { securityService } from '../services/security.service';
 import { mailerService } from '../services/mailer.service';
+import { maskEmail } from '../utils/maskSensitiveData';
 import { setupOrganizationDefaults } from '../services/organization.service';
 import { SYSTEM_ADMIN_EMAIL, SYSTEM_ORG_NAME } from '../constants/systemConfig.js';
 
@@ -386,7 +387,7 @@ export const resetPasswordHandler = async (request: FastifyRequest, reply: Fasti
         data: {
           action: 'PASSWORD_RESET',
           entity: 'User',
-          entityId: resetRequest.email,
+          entityId: maskEmail(resetRequest.email),
           newValue: { action: 'password_changed_via_token' }
         }
       })
