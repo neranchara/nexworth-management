@@ -157,7 +157,7 @@ describe('Balance Reconciliation & Data Sanitizer — Real Postgres Integration 
       prisma.transactionCategory.create({ data: { name: 'จ่ายบัตร', typeId: tDebt.id, organizationId: orgId } }),
     ]);
 
-    // Seed transactions (including 2 anomaly dates: year 46143 & Thai BE 2569)
+    // Seed transactions (including 2 anomaly dates: out-of-range year 9999 & Thai BE 2569)
     const tx1 = await prisma.transaction.create({
       data: {
         accountId: accAssetId,
@@ -165,8 +165,8 @@ describe('Balance Reconciliation & Data Sanitizer — Real Postgres Integration 
         categoryId: cInc.id,
         amount: 50000,
         direction: 'TO',
-        description: 'เงินเดือน (ปีขยะ 46143)',
-        date: new Date(Date.UTC(46143, 0, 15, 10, 0, 0)),
+        description: 'เงินเดือน (ปีขยะ 9999)',
+        date: new Date(Date.UTC(9999, 0, 15, 10, 0, 0)),
         userId: adminUserId,
         organizationId: orgId,
       },
